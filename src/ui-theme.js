@@ -73,7 +73,7 @@ ${academyCss}
 `;
 
 export function installAvsTheme(host){
-    const slot='__AVS_UI_THEME__';if(host[slot]?.version===2&&host[slot]?.edition===12)return host[slot];
+    const slot='__AVS_UI_THEME__';if(host[slot]?.version===2&&host[slot]?.edition===14)return host[slot];
     if([1,2].includes(host[slot]?.version))host[slot].destroy?.();
     const {document}=host,root=document.documentElement;
     const context=()=>{try{return host.SillyTavern?.getContext?.();}catch{return undefined;}};
@@ -126,6 +126,6 @@ export function installAvsTheme(host){
     const observer=new host.MutationObserver(records=>{if(records.some(r=>r.type==='childList'||r.target.matches?.(cards)))patchCards();});observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
     const onStorage=event=>{if(event.key===motionKey||event.key===null){quiet=event.newValue==='reduce';kept=true;update();}if(event.key!==AVS_THEME_KEY&&event.key!==null)return;mode=normalizeAvsTheme(event.newValue);persisted=true;update();};host.addEventListener('storage',onStorage);
     const links=installPanelLinks(host,reduced);
-    const api={links,version:2,edition:12,reduced,get:()=>mode,set,mount,destroy(){links.destroy();observer.disconnect();host.removeEventListener('storage',onStorage);style.remove();delete root.dataset.avsTheme;delete root.dataset.avsMotion;if(host[slot]===api)delete host[slot];}};
+    const api={links,version:2,edition:14,reduced,get:()=>mode,set,mount,destroy(){links.destroy();observer.disconnect();host.removeEventListener('storage',onStorage);style.remove();delete root.dataset.avsTheme;delete root.dataset.avsMotion;if(host[slot]===api)delete host[slot];}};
     host[slot]=api;update();patchCards();return api;
 }

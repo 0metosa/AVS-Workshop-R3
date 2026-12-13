@@ -1162,7 +1162,7 @@ dialog.avs-q-modal :is(.q-actions,.t-actions) {
 #avs-illustration-studio .studio-progress {gap:3px;padding:7px 10px;background:#f0f8ff;border-radius:6px;}
 #avs-illustration-studio .studio-progress p {font-size:10.5px;}
 #avs-illustration-studio progress {height:4px;}
-#avs-illustration-studio [data-field=status]:not(:empty) {max-height:min(80px,13dvh);padding:7px 9px;border-left-width:2px;background:#f4f8fc;font-size:10.5px;line-height:1.75;}
+#avs-illustration-studio [data-field=status]:not(:empty) {max-height:min(80px,13dvh);padding:7px 9px;border-left-width:2px;background:var(--a-soft,#f4f8fc);font-size:10.5px;line-height:1.75;}
 #avs-illustration-studio [data-field=status][data-level=error] {background:#fff3f6;}
 #avs-illustration-studio [data-field=status][data-level=success] {background:#f1faf7;}
 #avs-illustration-studio [data-field=status][data-level=warning] {background:#fff9ed;}
@@ -1290,10 +1290,14 @@ dialog.avs-q-modal :is(.q-actions,.t-actions) {
     --avs-dialog-gap: max(calc(env(safe-area-inset-top, 0px) + 14px),
         clamp(14px, calc(var(--avs-visible-height, 100dvh) * .025), 24px));
     --avs-dialog-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 14px), 16px);
-    --avs-dialog-room: max(0px, min(calc(var(--avs-visible-height, 100dvh) * .85),
+    /* The root stays the same height across tabs. Its nested pickers and
+       the reader retain their own, smaller limits. */
+    --avs-studio-height: max(0px, calc(var(--avs-visible-height, 100dvh) - var(--avs-dialog-gap) - var(--avs-frame-bottom, 3px)));
+    --avs-dialog-room: max(0px, min(900px, calc(var(--avs-visible-height, 100dvh) * .85),
         calc(var(--avs-visible-height, 100dvh) - var(--avs-dialog-gap) - var(--avs-dialog-bottom))));
     width: min(760px, calc(var(--avs-visible-width, 100vw) - 32px));
-    max-height: var(--avs-dialog-room);
+    height: var(--avs-studio-height);
+    max-height: var(--avs-studio-height);
 }
 #avs-illustration-studio .studio-library-window {
     width: min(720px, calc(var(--avs-visible-width, 100vw) - 32px));
@@ -1689,9 +1693,8 @@ html[data-avs-theme=night] :is(#avs-illustration-studio,.studio-prompt-review,.a
 @layer avsWindow8 {
 #avs-illustration-studio{
  --studio-page-padding:clamp(12px,3.7vw,20px)!important;
- --avs-dialog-room:max(0px,min(900px,calc(var(--avs-visible-height,100dvh)*.85),calc(var(--avs-visible-height,100dvh) - var(--avs-dialog-gap) - var(--avs-dialog-bottom))))!important;
  --ink-accent:var(--a-main);--ink-haze:var(--a-ice);
- color:var(--a-text)!important;max-height:var(--avs-dialog-room)!important;
+ color:var(--a-text)!important;height:var(--avs-studio-height)!important;max-height:var(--avs-studio-height)!important;
 }
 #avs-illustration-studio::backdrop,.studio-prompt-review::backdrop{background:rgba(15,37,62,.54)!important;backdrop-filter:blur(5px)!important}
 #avs-illustration-studio[data-active-page=comic]{--ink-accent:var(--avs-theme-purple,#5946ad);--ink-haze:color-mix(in srgb,var(--ink-accent) 11%,var(--a-paper))}
