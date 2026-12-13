@@ -41,6 +41,7 @@ export function avsPaletteCss(){
 }
 
 const scopeROOT=':is(.avs-art-viewer,.avs-floor-actions,#avs-illustration-studio,#avs-mascot-v4-root,#avs-v4-api-modal,#avs-v4-range-scan-modal,#avs-v4-floating-inspector,#avs-v4-choice-picker,#avs-reply-reading-view,#avs-v4-startup-hint,.studio-prompt-review,.studio-library-window,.avs-academy-confirm,.avs-academy-toast,.avs-inline-popup,.avs-inline-image-tools,dialog.avs-q-modal)';
+const scopeCheckbox=scopeROOT+' input[type=checkbox]:not(.avs-api-switch input)';
 const scopeHEAD=':is(#avs-illustration-studio>.studio-brand-header,#avs-mascot-v4-root .head)';
 const scopeSUB=':is(.studio-prompt-review>header,.studio-library-window>header,#avs-v4-api-modal .avs-academy-heading,#avs-v4-range-scan-modal .avs-archive-scan-scroll>h3,#avs-v4-choice-picker h3,#avs-reply-reading-view>div:first-child,.avs-q-modal>header,.avs-academy-confirm>header,.avs-q-modal :is(.q-content,.t-wrap)>h3,#avs-v4-floating-inspector .avs4l-head)';
 const scopeWINDOW=':is(#avs-mascot-v4-root .dialog,#avs-illustration-studio,.studio-library-window,.studio-prompt-review,.avs-academy-confirm,#avs-reply-reading-view,dialog.avs-q-modal,#avs-v4-api-modal>section,#avs-v4-choice-picker>section,#avs-v4-range-scan-modal>section)';
@@ -48,6 +49,8 @@ export const academyCss=`
 /* Higher priority than the compatibility layer. Geometry is kept in the
    owning dialogs so this sheet cannot move the host or style its menus. */
 @layer avsSchool9 {
+/* Shared by the archive settings overlay and the main workshop only. */
+:is(#avs-v4-api-modal,#avs-illustration-studio){--avs-frame-bottom:calc(3px + env(safe-area-inset-bottom,0px))}
 ${scopeROOT} {
  --a-paper:var(--avs-theme-surface)!important;--a-soft:var(--avs-theme-soft)!important;--a-stroke:var(--avs-theme-line)!important;
  --a-text:var(--avs-theme-text)!important;--a-sub:var(--avs-theme-muted)!important;--a-main:var(--avs-theme-accent)!important;--a-input:var(--avs-theme-input)!important;
@@ -147,7 +150,43 @@ ${scopeROOT} :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]
 }
 ${scopeROOT} :is(input:not([type=checkbox],[type=radio]),textarea)::placeholder{color:var(--a-sub)!important;opacity:.92!important}
 ${scopeROOT} :is(input,select,textarea):focus{border-color:var(--school)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--school) 18%,transparent)!important}
-${scopeROOT} :is(input[type=checkbox],input[type=radio],progress){accent-color:var(--school)!important}
+${scopeROOT} :is(input[type=radio],progress){accent-color:var(--school)!important}
+/* ST derives its tick from the host text preference. Pair the AVS fill and
+   glyph in this layer, keeping real inputs, labels and native change events. */
+${scopeCheckbox}{
+ -webkit-appearance:none!important;appearance:none!important;box-sizing:border-box!important;
+ position:relative!important;opacity:1!important;width:18px;height:18px;min-width:18px;min-height:18px;
+ padding:0!important;margin:0!important;vertical-align:middle;flex-shrink:0!important;
+ outline:none!important;box-shadow:none!important;filter:none!important;transform:none!important;
+ border:1.5px solid var(--a-sub)!important;border-radius:5px!important;
+ background:var(--a-input)!important;color:var(--a-sub)!important;cursor:pointer;
+}
+${scopeCheckbox}:is(:checked,:indeterminate){
+ border-color:var(--a-main)!important;background:var(--a-main)!important;color:var(--a-paper)!important;
+}
+${scopeCheckbox}::before,
+${scopeCheckbox}::after{content:none!important}
+${scopeCheckbox}:is(:checked,:indeterminate)::before{
+ content:""!important;display:block!important;position:absolute!important;pointer-events:none!important;
+ left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;
+ width:13px!important;height:11px!important;opacity:1!important;box-shadow:none!important;
+ background:currentColor!important;transition:none!important;
+ clip-path:polygon(0 51%,13% 36%,40% 64%,87% 3%,100% 16%,41% 96%)!important;
+}
+${scopeCheckbox}:indeterminate::before{
+ clip-path:none!important;width:11px!important;height:2.5px!important;border-radius:2px;
+}
+${scopeCheckbox}:disabled{
+ cursor:not-allowed!important;border-style:dashed!important;background:var(--a-soft)!important;border-color:var(--a-sub)!important;color:var(--a-sub)!important;
+}
+${scopeCheckbox}:focus-visible{
+ outline:2px solid var(--a-main)!important;outline-offset:3px!important;
+}
+@media (forced-colors:active){
+ ${scopeCheckbox}{
+  forced-color-adjust:none!important;--a-input:Canvas;--a-sub:CanvasText;--a-soft:Canvas;--a-main:Highlight;--a-paper:HighlightText;
+ }
+}
 ${scopeROOT} :is(label:has(>input[type=checkbox]),label:has(>input[type=radio])):not([hidden]){min-height:44px!important;align-items:center}
 ${scopeROOT} details:not([hidden])>summary{color:var(--a-text)!important;font-weight:650!important;padding-block:10px!important;border-radius:5px!important}
 ${scopeROOT} details[open]:not([hidden])>summary{color:var(--a-main)!important;background-color:var(--a-soft)!important}
@@ -360,7 +399,7 @@ ${scopeROOT} .avs-theme-options button[data-avs-theme-choice][aria-pressed=true]
 ${scopeROOT} .avs-theme-options button[data-avs-theme-choice][aria-pressed=true]:after{
  display:grid!important;place-items:center;content:"✓"!important;position:absolute!important;inset:auto 0 0 auto!important;
  width:16px!important;height:15px!important;line-height:14px!important;font:700 10px/14px system-ui!important;
- background:var(--school)!important;color:var(--a-paper)!important;border-radius:5px 0 0 0;pointer-events:none;
+ background:var(--a-main)!important;color:var(--a-paper)!important;border-radius:5px 0 0 0;pointer-events:none;
 }
 /* Use a fixed gutter outside the scrolling text. Padding let a fourth line show through. */
 #avs-illustration-studio [data-field=excerpt]{
@@ -371,7 +410,6 @@ ${scopeROOT} .avs-theme-options button[data-avs-theme-choice][aria-pressed=true]
 ${scopeROOT} .avs-theme-settings .avs-theme-line{display:flex!important;align-items:center!important;gap:5px!important;margin-top:6px!important;justify-content:space-between}
 ${scopeROOT} .avs-theme-settings .avs-theme-line [data-avs-theme-status]{font-size:12px!important;line-height:1.45!important;margin:0!important;color:var(--a-sub)!important}
 ${scopeROOT} .avs-theme-settings label[data-school-control]{display:flex!important;align-items:center!important;gap:6px!important;flex-shrink:0!important;width:auto!important;margin:0!important;min-height:44px!important;padding:0 3px!important;cursor:pointer;font-size:12px!important;color:var(--a-text)!important}
-${scopeROOT} .avs-theme-settings label[data-school-control] input{appearance:auto!important;padding:0!important;border-radius:4px!important;transform:none!important;height:17px!important;width:17px!important;min-height:17px!important;max-width:17px!important;margin:0!important}
 @media(max-width:361px){
  ${scopeROOT} .avs-theme-options button[data-avs-theme-choice]{font-size:12px!important}
  ${scopeROOT} .avs-theme-options button[data-avs-theme-choice]:before{width:15px!important}
@@ -414,7 +452,7 @@ dialog.avs-art-viewer>div{background:#121925;border-radius:6px}
 .avs-academy-confirm>header{padding-inline:16px!important}
 .avs-academy-confirm>footer button{flex:1 1 0!important;min-width:0!important}
 ${scopeROOT} .avs-theme-line label[data-school-control] input[type=checkbox]{min-width:18px!important;min-height:18px!important;width:18px!important;height:18px!important;flex:0 0 18px!important}
-${scopeROOT} .avs-theme-line label[data-school-control]{gap:8px!important}
+${scopeROOT} .avs-theme-line label[data-school-control]{gap:8px!important;opacity:1!important}
 /* Each details summary gets a matching pair of surface and ink, even when closed. */
 ${scopeROOT} details:not([open]):not([hidden])>summary{background:var(--a-paper)!important;color:var(--a-text)!important}
 #avs-v4-api-modal details:not([open]):not([hidden])>summary{background:var(--a-soft)!important}
