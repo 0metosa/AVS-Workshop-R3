@@ -1,3 +1,4 @@
+import {cleanLayout} from '../illustration/nai-layout-state.js';
 import {revisionArchive} from './project.js';
 import {editSnapshot} from '../illustration-store.js';
 import {comfyConnectionInfo} from '../comfy-connection.js';
@@ -53,7 +54,7 @@ function minimal(prepared,oldPanel,actual) {
     const clean=JSON.parse(JSON.stringify(edit,(key,value)=>typeof value==='string'&&!ok(value)?undefined:value));
     return {...clean,...filtered({model:request.model,imageProtocol:c.imageProtocol,imageProvider:c.imageProvider}),
         draw:filtered(Object.fromEntries(['width','height','seed','count','steps','sampler','scale','rescale','quality'].map(k=>[k,draw?.[k]]))),
-        promptReview:{version:1,fields:filtered(request.promptReview?.fields)},recoveredPanel:true};
+        promptReview:{version:1,fields:filtered(request.promptReview?.fields),...cleanLayout(request.promptReview?.layout)},recoveredPanel:true};
 }
 export function createPanelRecovery(host,openDatabase,commit) {
     // In-memory fallback keeps the exact Blob and full generation metadata

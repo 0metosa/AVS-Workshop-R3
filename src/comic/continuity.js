@@ -1,3 +1,5 @@
+import {withFrameHands} from '../illustration/nai-motion.js';
+
 // The cast is authoritative. A panel-local p1 or the spelling of a name cannot link two frames.
 export const COMIC_CONTINUITY_GUIDANCE=`
 For every panel extend the schema with a compact blocking snapshot of the SAME instant:
@@ -142,14 +144,31 @@ function actionText(value){
     return (p.step===1?'beginning ':p.step===p.total?'finishing ':'mid-action ')+p.name;
 }
 const handText=v=>v===emptyHand?'empty':v.replaceAll('、',', ');
-export function currentFrameNotes(panel){
+export function naiPanelMotion(panel,scene){
+    if(!panel.blocking||!scene?.shot||panel.scene?.userDirected)return {scene,notes:currentFrameNotes(panel)};
+    const b=panelBlocking(panel);
+    const actors=b.actors.map(a=>({...a,action:actionText(a.action)}));
+    const projected=withFrameHands(scene,actors);
+    for(const role of projected.characters){
+        const match=actors.find(a=>a.id===role.archiveId);
+        if(!match||role.identityOverride==='replace')continue;
+        if(match.side&&match.side!==role.side)role.side=match.side;
+        for(const field of ['gaze','outfit']){
+            if(!match[field])continue;
+            const old=role[field]||'';
+            if(!old.toLowerCase().includes(match[field].toLowerCase()))role[field]=[old,match[field]].filter(Boolean).join(', ');
+        }
+    }
+    return {scene:projected,notes:[panel.continuity,b.axis&&'camera axis '+b.axis].filter(Boolean).join(', ')};
+}
+export function currentFrameNotes(panel,splitMotion=false){
     const legacy=panel.continuity??'';
     if(!panel.blocking||panel.scene?.userDirected)return legacy;
     const b=panelBlocking(panel),lines=[legacy,b.axis&&'camera axis '+b.axis];
     for(const a of b.actors){
         const index=panel.scene.characters.findIndex(r=>r.archiveId===a.id);
         const values=[a.side&&'screen '+a.side,a.gaze&&'gaze '+a.gaze,a.outfit&&'wearing '+a.outfit,
-            a.left&&'left hand '+handText(a.left),a.right&&'right hand '+handText(a.right),actionText(a.action)];
+            splitMotion?'':a.left&&'left hand '+handText(a.left),splitMotion?'':a.right&&'right hand '+handText(a.right),splitMotion?'':actionText(a.action)];
         if(values.some(Boolean))lines.push('Subject '+(index+1)+' '+values.filter(Boolean).join(', '));
     }
     return lines.filter(Boolean).join('. ');
