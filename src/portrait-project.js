@@ -160,6 +160,15 @@ export function portraitPlanValues(plan) {
 export function editPortraitPlan(plan,values) {
     const result=composePortrait({appearance:values.appearance,outfit:values.outfit,pose:values.pose,expression:values.expression,
         background:values.base,...Object.fromEntries(['framing','camera','layout','focus','lighting'].map(k=>[k,values[k]]))});
+    // Persist provenance only. The edited text always wins.
+    const role=plan.characters[0];
+    if(role?.naiFrame&&['layout','framing','camera'].every(k=>plan.shot[k]===result.shot[k])){
+        result.characters[0].naiFrame=role.naiFrame;
+        result.characters[0].side=role.side;
+    }
+    const motion=role?.naiMotion;
+    if(motion&&result.characters[0].pose===motion.pose)result.characters[0].naiMotion=motion;
+    if(plan.characters[0]?.naiLook)result.characters[0].naiLook=plan.characters[0].naiLook;
     return {...result,negative:values.negative===undefined?plan.negative:text(values.negative,4000,'海报负向词')};
 }
 export function portraitDraftKey(scope,id){if(!scope||!id)throw Error('请先选择角色。');return JSON.stringify(['portrait',scope,id]);}

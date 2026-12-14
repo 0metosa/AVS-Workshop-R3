@@ -72,7 +72,7 @@ export function comicLettering(raw) {
     });
 }
 
-export function normalizeComicPlan(raw,spec,source,looks,limit,natural) {
+export function normalizeComicPlan(raw,spec,source,looks,limit,natural,applyLooks) {
     if (!Array.isArray(raw?.panels) || raw.panels.length !== spec.count) {
         throw Error('分镜应包含 ' + spec.count + ' 格。可重试，或减少页数。');
     }
@@ -91,6 +91,7 @@ export function normalizeComicPlan(raw,spec,source,looks,limit,natural) {
             checkCast(scene,available,{...source,castChoices:source.castChoices??{}});
         }catch(error){throw Error('第 '+(index+1)+' 格，'+error.message);}
         prepareIdentityRoles(scene,looks,source,natural);
+        applyLooks?.(scene,entry.scene);
         const characters = scene.characters.map((role,roleIndex) => {
             const {identity,useReferenceImage,...visibleRole} = role;
             const label=entry.scene.characters[roleIndex].label||entry.scene.characters[roleIndex].name||(spec.readingDirection?(looks.find(p=>p.id===role.archiveId)?.name||identity?.name||role.archiveId):'');

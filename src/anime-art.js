@@ -219,21 +219,23 @@ function stripArtistOverrides(value) {
     }).join('').replace(/(?:\s*[,，;；]\s*){2,}/g,', ').replace(/^[\s,，;；]+|[\s,，;；]+$/g,'');
 }
 
-function stripArtistFields(entry,keys) {
+function stripArtistFields(entry,keys,fix=stripArtistOverrides) {
     if (!entry || typeof entry !== 'object') return entry;
     return {...entry,...Object.fromEntries(keys.filter(key=>typeof entry[key]==='string')
-        .map(key=>[key,stripArtistOverrides(entry[key])]))};
+        .map(key=>[key,fix(entry[key])]))};
 }
 
-export function filterArtistPlannerScene(plan) {
+export function filterArtistPlannerScene(plan,normalize) {
+    const fix=typeof normalize==='function'?v=>stripArtistOverrides(normalize(v)):stripArtistOverrides;
+    const fields=(item,keys)=>stripArtistFields(item,keys,fix);
     if (!plan || typeof plan !== 'object') return plan;
-    return {...stripArtistFields(plan,['base','negative']),
-        shot:stripArtistFields(plan.shot,['framing','camera','layout','focus','lighting']),
-        ...(plan.sceneStructure && {sceneStructure:transformSceneStructure(plan.sceneStructure,stripArtistOverrides)}),
+    return {...fields(plan,['base','negative']),
+        shot:fields(plan.shot,['framing','camera','layout','focus','lighting']),
+        ...(plan.sceneStructure && {sceneStructure:transformSceneStructure(plan.sceneStructure,fix)}),
         characters:Array.isArray(plan.characters) ? plan.characters.map(role=>
-            stripArtistFields(role,['positive','negative','outfit','pose','expression','gaze'])) : plan.characters,
+            fields(role,['positive','negative','outfit','pose','expression','gaze'])) : plan.characters,
         interactions:Array.isArray(plan.interactions) ? plan.interactions.map(relation=>
-            stripArtistFields(relation,['action','response','object','contact'])) : plan.interactions};
+            fields(relation,['action','response','object','contact'])) : plan.interactions};
 }
 
 const RENDER_TECHNIQUE = /\b(?:ray[ -]?trac(?:ed|ing)|physically based render(?:ing)?|pbr(?: (?:material|texture)s?)?|realistic portrait photograph)\b|物理渲染|写实建模/gi;

@@ -73,7 +73,7 @@ ${academyCss}
 `;
 
 export function installAvsTheme(host){
-    const slot='__AVS_UI_THEME__';if(host[slot]?.version===2&&host[slot]?.edition===14)return host[slot];
+    const slot='__AVS_UI_THEME__';if(host[slot]?.version===2&&host[slot]?.edition===21)return host[slot];
     if([1,2].includes(host[slot]?.version))host[slot].destroy?.();
     const {document}=host,root=document.documentElement;
     const context=()=>{try{return host.SillyTavern?.getContext?.();}catch{return undefined;}};
@@ -94,15 +94,17 @@ export function installAvsTheme(host){
         for(const node of document.querySelectorAll('[data-avs-theme-status]'))if(node.textContent!==text())node.textContent=text();
     }
     function set(value){
-        if(!Object.hasOwn(AVS_THEME_MODES,value))throw Error('请从五套主题中选择。');
+        if(!Object.hasOwn(AVS_THEME_MODES,value))throw Error('请选择列表内的系统主题。');
         mode=value;persisted=false;
         try{host.localStorage.setItem(AVS_THEME_KEY,mode);persisted=true;}catch{}
         try{const ctx=context();if(ctx?.extensionSettings){ctx.extensionSettings.avsUiTheme=mode;ctx.saveSettingsDebounced?.();persisted=true;}}catch{}
         update();host.dispatchEvent(new host.CustomEvent('avs-theme-changed',{detail:{mode}}));return mode;
     }
     function mount(container){
-        if(!container)return;const existing=container.querySelector('[data-avs-theme-settings]');if(existing)return existing;
-        const card=document.createElement('fieldset');card.className='avs-theme-settings';card.dataset.avsThemeSettings='';
+        if(!container)return;const existing=container.querySelector('[data-avs-theme-settings]');
+        if(existing?.dataset.avsThemeSettings==='21')return existing;
+        existing?.remove();
+        const card=document.createElement('fieldset');card.className='avs-theme-settings';card.dataset.avsThemeSettings='21';
         const title=document.createElement('legend');title.textContent='系统主题';const row=document.createElement('div');row.className='avs-theme-options';row.setAttribute('role','group');row.setAttribute('aria-label','AVS 系统主题');
         for(const [value,name] of Object.entries(AVS_THEME_MODES)){
             const button=document.createElement('button');button.type='button';button.dataset.avsThemeChoice=value;
@@ -126,6 +128,6 @@ export function installAvsTheme(host){
     const observer=new host.MutationObserver(records=>{if(records.some(r=>r.type==='childList'||r.target.matches?.(cards)))patchCards();});observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
     const onStorage=event=>{if(event.key===motionKey||event.key===null){quiet=event.newValue==='reduce';kept=true;update();}if(event.key!==AVS_THEME_KEY&&event.key!==null)return;mode=normalizeAvsTheme(event.newValue);persisted=true;update();};host.addEventListener('storage',onStorage);
     const links=installPanelLinks(host,reduced);
-    const api={links,version:2,edition:14,reduced,get:()=>mode,set,mount,destroy(){links.destroy();observer.disconnect();host.removeEventListener('storage',onStorage);style.remove();delete root.dataset.avsTheme;delete root.dataset.avsMotion;if(host[slot]===api)delete host[slot];}};
+    const api={links,version:2,edition:21,reduced,get:()=>mode,set,mount,destroy(){links.destroy();observer.disconnect();host.removeEventListener('storage',onStorage);style.remove();delete root.dataset.avsTheme;delete root.dataset.avsMotion;if(host[slot]===api)delete host[slot];}};
     host[slot]=api;update();patchCards();return api;
 }

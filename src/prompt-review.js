@@ -1,3 +1,8 @@
+import {showNaiWeights} from './illustration/nai-weight-review.js';
+import {showNaiLayout} from './illustration/nai-layout-review.js';
+import {priorForLayout,commitLayout,layoutReceipt} from './illustration/nai-layout-state.js';
+import {showMotionReview} from './illustration/nai-motion-review.js';
+import {showNaiLooks} from './illustration/nai-look-review.js';
 import {registerNaiArtistRequest} from './nai-artist-policy.js';
 import {comfySlots,isComfySlotBound} from './comfyui.js';
 
@@ -42,6 +47,7 @@ export function requestPromptFields(request) {
 // A literal prefix/suffix can surround the new compiled text. An edit
 // inside a changed field needs a human decision; never splice by guess.
 export function revisionInputs(request,prior){
+    prior=priorForLayout(request,prior,true);
     const values={},conflicts=[];
     for(const field of requestPromptFields(request)){
         const previous=prior?.fields?.[field.key];
@@ -58,7 +64,8 @@ export function revisionInputs(request,prior){
     return {values,conflicts};
 }
 
-export function applyReviewedPrompts(request,values,connection,style){
+export function applyReviewedPrompts(request,values,connection,style,prior){
+    if(prior)priorForLayout(request,prior);
     const fields=requestPromptFields(request);
     for(const f of fields){if(!Object.hasOwn(values,f.key))continue;const value=String(values[f.key]);if(f.required&&!value.trim())throw Error(f.label+'不能为空。');if(value.length>250000)throw Error(f.label+'过长，请整理后确认。');}
     for(const f of fields)if(Object.hasOwn(values,f.key))f.write(String(values[f.key]));
@@ -71,7 +78,7 @@ export function applyReviewedPrompts(request,values,connection,style){
         const original=request.promptReview?.originals?.[f.key]??f.value;
         if(original!==sent[f.key])originals[f.key]=original;
     }
-    request.promptReview={version:1,confirmedAt:Date.now(),fields:sent,originals};
+    request.promptReview={version:1,confirmedAt:Date.now(),fields:sent,originals,...(request.naiLayout?{layout:layoutReceipt(request.naiLayout)}:{})};
     return request;
 }
 export function requestPromptSummary(request){return requestPromptFields(request).map(f=>f.label+'\n'+f.value).join('\n\n');}
@@ -120,6 +127,10 @@ export function createPromptReview(host,lastTap=()=>undefined){
                 event.preventDefault();event.stopImmediatePropagation();
             }
         },true);
+        dialog.addEventListener('input',event=>{
+            const message=dialog.querySelector('[data-review-error]');
+            if((event.target?.dataset?.reviewField||event.target?.dataset?.weight==='allow')&&message.textContent.includes('个 T5。'))message.textContent='';
+        });
         dialog.addEventListener('cancel',event=>{event.preventDefault();active?.finish(false);});
         dialog.querySelector('[data-review-confirm]').onclick=async event=>{
             const current=active;if(!current||current.submitting)return;current.submitting=true;
@@ -129,9 +140,24 @@ export function createPromptReview(host,lastTap=()=>undefined){
                 for(const row of current.rows)if(row.accept&&!row.accept.checked){
                     row.accept.focus();throw Error('请先核对未自动合并的原文。');
                 }
+                const counters=current.rows.map(row=>row.weights?.ready).filter(Boolean);
+                if(counters.length)await Promise.all(counters);
+                if(active!==current)return;
+                current.signal?.throwIfAborted();
+                if(!current.valid())throw Error('角色、正文或设置已改变，请重新编写并审阅。');
+                for(const row of current.rows)row.weights?.check();
                 // Validate every field before applying any batch member.
                 for(const row of current.rows)for(const f of row.fields)if(f.required&&!row.inputs[f.key].value.trim())throw Error(f.label+'不能为空。');
-                for(const row of current.rows){applyReviewedPrompts(row.entry.request,Object.fromEntries(Object.entries(row.inputs).map(([k,n])=>[k,n.value])),row.entry.connection,row.entry.style);approvals.set(row.entry.request,await signature(host,row.entry.request));}
+                const prepared=current.rows.map(row=>({row,layout:row.layout?.get(),
+                    values:Object.fromEntries(row.fields.map(f=>[f.key,row.weights?.text(f.key,f.value,row.inputs[f.key].value)??row.inputs[f.key].value]))}));
+                for(const {row,values} of prepared)for(const f of row.fields)if(values[f.key].length>250000)throw Error(f.label+'过长，请整理后确认。');
+                for(const {row,values,layout} of prepared){
+                    const {request,connection,style}=row.entry;
+                    if(row.entry.trial&&row.fields.some(f=>values[f.key]!==f.value))throw Error('测试内容已变化，请取消后重新审阅。');
+                    applyReviewedPrompts(request,values,connection,style);
+                    if(layout)commitLayout(request,layout,layout.mode==='legacy');
+                    approvals.set(request,await signature(host,request));
+                }
                 current.signal?.throwIfAborted();if(!current.valid())throw Error('审阅期间来源已改变，未提交生图。');shield(event);current.finish(true);
             }catch(error){dialog.querySelector('[data-review-error]').textContent=error.message;}
             finally{current.submitting=false;confirm.disabled=false;}
@@ -146,10 +172,23 @@ export function createPromptReview(host,lastTap=()=>undefined){
         dialog.querySelector('[data-review-confirm]').textContent=swap?'确认生成 1 张':'确认并生成';
         dialog.querySelector('header p').textContent=swap?'可修改下方提示词。取消后仅在本页保留修改。':'编辑下方实际发送文本，确认后开始生图。';
         dialog.querySelector('[data-review-cancel]').textContent=swap?'取消并留稿':'返回修改 · 保留草稿';
+        const trial=entries.every(entry=>entry.trial);
+        if(trial){
+            dialog.querySelector('[data-review-confirm]').textContent='确认生成 '+entries.length+' 张';
+            dialog.querySelector('header p').textContent='已锁定这组提示词和种子。确认后逐张提交，可能计费。';
+            dialog.querySelector('[data-review-cancel]').textContent='取消实测';
+        }
         const rows=entries.map((entry,index)=>{
             let accept;
             const card=document.createElement('details');card.open=index===0;const summary=document.createElement('summary');summary.textContent=entry.label||'第 '+(index+1)+' 张 · '+entry.request.model;card.append(summary);
             const note=document.createElement('p');note.className='studio-note';note.textContent='模型：'+entry.request.model+' · '+(entry.request.styleImage?'发送画风原图':'画风采用文字或当前工作流')+' · 人物原图 '+(entry.request.referenceUsage?.characters??0)+' 张'+(entry.style?.artist?' · 画师串：'+(entry.style.name||entry.style.artist.name||'已选画师串'):'')+(entry.note?'\n'+entry.note:'')+'\n'+requestParameterSummary(entry.request);card.append(note);
+            if(entry.trial){
+                const p=entry.request.body.parameters;
+                const names=entry.request.naiLayout?.rows.map((r,i)=>'人物 '+(i+1)+' '+(r.name||'')+
+                    (p.use_coords?' ('+r.x+', '+r.y+')':'')).join('  ·  ');
+                note.textContent=entry.request.model+' · '+(entry.style?.artist?.name||'当前画师串')+'\n'+entry.note+'\n'+requestParameterSummary(entry.request)+
+                    (names?'\n'+names:'');
+            }
             if(entry.swap){
                 const count=entry.request.referenceUsage?.characters??0;
                 note.textContent=entry.request.model+' · '+requestParameterSummary(entry.request)+(count?' · 人物附图 '+count+' 张':' · 不附人物图')+
@@ -172,9 +211,17 @@ export function createPromptReview(host,lastTap=()=>undefined){
                     card.append(label);
                 }
             }
-            const fields=requestPromptFields(entry.request),inputs={},draftKey=JSON.stringify([scope,entry.reviewKey,entry.note,entry.label,entry.request.model,fields.map(f=>[f.key,f.value])]);
-            for(const f of fields){const label=document.createElement('label'),input=document.createElement('textarea');label.textContent=f.label;input.rows=f.required?8:3;input.value=drafts.get(draftKey)?.[f.key]??f.value;input.dataset.reviewField=f.key;input.setAttribute('aria-label',(entry.label||'第 '+(index+1)+' 张')+' '+f.label);label.append(input);card.append(label);inputs[f.key]=input;}
-            content.append(card);return{entry,fields,inputs,draftKey,accept};
+            const fields=requestPromptFields(entry.request),inputs={},draftKey=JSON.stringify([scope,entry.reviewKey,entry.note,entry.label,entry.request.model,layoutReceipt(entry.request.naiLayout),entry.request.naiLooks?.map(p=>[p?.id,p?.floor,p?.swipe,p?.wardrobe]),fields.map(f=>[f.key,f.value])]);
+            for(const f of fields){const label=document.createElement('label'),input=document.createElement('textarea');label.textContent=f.label;input.rows=f.required?8:3;input.readOnly=!!entry.trial;input.value=entry.trial?f.value:drafts.get(draftKey)?.[f.key]??f.value;input.dataset.reviewField=f.key;input.setAttribute('aria-label',(entry.label||'第 '+(index+1)+' 张')+' '+f.label);label.append(input);card.append(label);inputs[f.key]=input;}
+            const weights=showNaiWeights(card,entry,inputs);
+            if(entry.trial){
+                content.append(card);
+                return {entry,fields,inputs,draftKey,weights};
+            }
+            showNaiLooks(card,entry.request,inputs);
+            showMotionReview(card,entry.request,inputs);
+            const layout=showNaiLayout(card,entry.request,inputs,drafts.get(draftKey)?.layout);
+            content.append(card);return{entry,fields,inputs,draftKey,accept,layout,weights};
         });
         const count=document.createElement('p');count.className='studio-note';count.textContent='本次确认 '+entries.length+' 个出图请求。'+(title.includes('漫画')?'漫画文字由排字图层呈现；此处编辑画面提示词。':'');content.prepend(count);
         if(swap){
@@ -185,7 +232,12 @@ export function createPromptReview(host,lastTap=()=>undefined){
         }
         content.scrollTop=0;
         return new Promise((resolve,reject)=>{
-            const stop=()=>active?.finish(false,signal?.reason);const current={rows,signal,valid,finish(ok,reason){if(active!==current)return;signal?.removeEventListener('abort',stop);for(const row of current.rows)drafts.set(row.draftKey,Object.fromEntries(Object.entries(row.inputs).map(([key,node])=>[key,node.value])));while(drafts.size>30)drafts.delete(drafts.keys().next().value);active=undefined;dialog.close();ok?resolve(entries):reject(reason instanceof Error?reason:cancelled());}};active=current;signal?.addEventListener('abort',stop,{once:true});dialog.showModal();
+            const stop=()=>active?.finish(false,signal?.reason);const current={rows,signal,valid,finish(ok,reason){if(active!==current)return;signal?.removeEventListener('abort',stop);for(const row of current.rows){
+                row.weights?.dispose();
+                if(row.entry.trial)continue;
+                if(ok)drafts.delete(row.draftKey);
+                else drafts.set(row.draftKey,{...Object.fromEntries(Object.entries(row.inputs).map(([key,node])=>[key,node.value])),layout:row.layout?.draft()});
+            }while(drafts.size>30)drafts.delete(drafts.keys().next().value);active=undefined;dialog.close();ok?resolve(entries):reject(reason instanceof Error?reason:trial?Object.assign(Error('已取消实测，未提交生图。'),{code:'PROMPT_REVIEW_CANCELLED'}):cancelled());}};active=current;signal?.addEventListener('abort',stop,{once:true});dialog.showModal();
         });
     }
     return{open,approved,cancelStyle(){if(active?.rows.some(row=>row.entry.swap))active.finish(false);},dispose(){removeGuard?.();active?.finish(false);dialog?.remove();dialog=undefined;}};

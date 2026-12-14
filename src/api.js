@@ -1,3 +1,9 @@
+import {distributionHint,distributeRendered,markDistribution} from './illustration/nai-distribution.js';
+import {plannerWords} from './illustration/nai-terms.js';
+import {layoutInstruction,planLayout,computeLayout,projectedPlan} from './illustration/nai-layout.js';
+import {actionInstruction,planMotion} from './illustration/nai-motion.js';
+import {motionReview} from './illustration/nai-motion-review.js';
+import {indexNaiLooks} from './illustration/nai-look.js';
 import {priorEvidence,verifyCast} from './moment.js';
 import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js';
 import {resolveNaiParameters} from './nai-auto-parameters.js';
@@ -80,9 +86,10 @@ export function drawOptions(values = {}) {
         count:number('count',1,4,'张数')};
 }
 
-export function compileImagePrompt(protocol, plan, style) {
+export function compileImagePrompt(protocol, plan, style, preserveProps=protocol==='nai') {
     const scene=cleanStructureForStyle(plan,style);
-    const rendered = renderShot(scene,protocol);
+    let rendered = renderShot(scene,protocol,preserveProps);
+    if(protocol==='nai'&&style?.artist&&preserveProps)rendered=distributeRendered(scene,rendered);
     if (style?.artist) return artistPrompt(rendered,style.artist,protocol);
     if (style?.reference) return referenceStylePrompt(rendered,style,protocol);
     if (protocol === 'nai') return animeTagPlan(rendered,style);
@@ -335,6 +342,11 @@ function scenePlannerInput(source,looks,config) {
         requestedFocus:source.focus ?? ''};
 }
 
+const cleanPlanner=(plan,protocol)=>filterArtistPlannerScene(plan,protocol==='nai'?plannerWords:undefined);
+function arrangeScene(protocol,scene,raw,input,people,portrait=false){
+    const placed=planLayout(protocol,scene,raw,input,people,portrait);
+    return markDistribution(placed,protocol,input.lockedArtistPrompt);
+}
 function lockedArtistInput(config,protocol) {
     if (!config.artistString) return undefined;
     const {positive,negative}=artistPromptTemplates(config.artistString);
@@ -352,15 +364,16 @@ export async function planScene(config, key, source, looks, signal, brief) {
     const drawingBrief = readDrawBrief(brief);
     const hasBrief = Object.keys(drawingBrief).length>0;
     if (hasBrief) input.drawingBrief = drawingBrief;
-    return jsonChat(config,key,sceneInstruction(compact,false,hasBrief,artistMode,config.referenceStyle,config.artistString?.mode==='adaptive'),JSON.stringify(input),signal,plan=>{
+    const archive=indexNaiLooks(protocol,input,looks,source);
+    return jsonChat(config,key,sceneInstruction(compact,false,hasBrief,artistMode,config.referenceStyle,config.artistString?.mode==='adaptive')+archive.instruction+actionInstruction(protocol)+layoutInstruction(protocol)+await distributionHint(config,locked),JSON.stringify(input),signal,plan=>{
         if(source.groupId && (Array.isArray(plan)||Array.isArray(plan?.panels)||Array.isArray(plan?.groups)||
             (plan?.sourceQuote && !input.selectedReply.includes(String(plan.sourceQuote).trim()))))
             throw Error('编写结果与本组选段不符，请核对后重新编写。');
-        const scene = normalizeScenePlan(artistMode ? filterArtistPlannerScene(plan) : repairDefaultIllustration(plan),
+        const scene = normalizeScenePlan(artistMode ? cleanPlanner(plan,protocol) : repairDefaultIllustration(plan),
             input.selectedReply,compact ? 6 : 22,hasBrief || !!source.cardCanon);
         verifyCast(scene,looks,source,drawingBrief);
         if (hasBrief) scene.userDirected = true;
-        return prepareIdentityRoles(scene,looks,source,protocol !== 'nai',drawingBrief);
+        return arrangeScene(protocol,planMotion(protocol,archive.apply(prepareIdentityRoles(scene,looks,source,protocol !== 'nai',drawingBrief),plan),plan,input,looks),plan,input,looks);
     },'illustration');
 }
 
@@ -380,9 +393,10 @@ export async function planPoster(config,key,character,brief,signal) {
         ' For this poster, the only character id is p1. Keep sceneStructure intent character and the whole character visible. Optional scenery must not introduce story events.';
     const referenceDrawing=referencePlanningContext(config);
     const input = {planningFrame:planningFrame(config),...(referenceDrawing && {referenceDrawing}),character,posterDirections:typeof brief==='string' ? brief.trim().slice(0,POSTER_BRIEF_LIMIT) : '',lockedArtistPrompt:artist};
-    return jsonChat(config,key,system,JSON.stringify(input),signal,result=>{
+    const archive=indexNaiLooks(protocol,input,character?.archiveSource?[character]:[]);
+    return jsonChat(config,key,system+archive.instruction+actionInstruction(protocol,true)+layoutInstruction(protocol,true)+await distributionHint(config,artist),JSON.stringify(input),signal,result=>{
         const plan = composePoster(result,tagMode);
-        return artist ? filterArtistPlannerScene(plan) : plan;
+        return arrangeScene(protocol,planMotion(protocol,archive.apply(artist ? cleanPlanner(plan,protocol) : plan,result),result,input,[],true),result,input,[],true);
     },'poster');
 }
 
@@ -399,11 +413,13 @@ export async function planComic(config,key,source,looks,spec,signal) {
     const locked=lockedArtistInput(config,protocol);
     const artistMode=!!locked;
     if (locked) input.lockedArtistPrompt=locked;
+    const archive=indexNaiLooks(protocol,input,looks,source);
     return jsonChat(config,key,sceneInstruction(compact,true,false,artistMode,config.referenceStyle,config.artistString?.mode==='adaptive')+
-        (spec.readingDirection?MANGA_DIRECTOR_GUIDANCE+COMIC_CONTINUITY_GUIDANCE:''),JSON.stringify(input),signal,plan=>{
+        (spec.readingDirection?MANGA_DIRECTOR_GUIDANCE+COMIC_CONTINUITY_GUIDANCE:'')+archive.instruction+actionInstruction(protocol)+layoutInstruction(protocol)+await distributionHint(config,locked),JSON.stringify(input),signal,plan=>{
         const filtered=artistMode && Array.isArray(plan?.panels) ? {...plan,panels:plan.panels.map(panel=>
-            ({...panel,scene:filterArtistPlannerScene(panel?.scene)}))} : plan;
-        return normalizeComicPlan(filtered,spec,source,looks,compact ? 6 : 22,protocol !== 'nai');
+            ({...panel,scene:cleanPlanner(panel?.scene,protocol)}))} : plan;
+        return normalizeComicPlan(filtered,spec,source,looks,compact ? 6 : 22,protocol !== 'nai',
+            (scene,raw)=>arrangeScene(protocol,planMotion(protocol,archive.apply(scene,raw),raw,input,looks),raw,input,looks));
     },'comic');
 }
 
@@ -421,7 +437,8 @@ export async function extractPortraitReferences(config,refs,images,signal) {
 export async function planPortrait(config,character,design,observations,signal) {
     const artist=lockedArtistInput(config,config.imageProtocol);
     const input={character,design,observations,shotDirection:portraitShotDirection(design),lockedArtistPrompt:artist,selectedStyle:config.referenceDrawing,planningFrame:planningFrame(config)};
-    return jsonChat({...config,referenceStyle:config.referenceStyle||observations.some(o=>o.type==='style')},config.visionKey,PORTRAIT_DIRECTOR_GUIDANCE,JSON.stringify(input),signal,result=>{
+    const archive=indexNaiLooks(config.imageProtocol,input,[character]);
+    return jsonChat({...config,referenceStyle:config.referenceStyle||observations.some(o=>o.type==='style')},config.visionKey,PORTRAIT_DIRECTOR_GUIDANCE+archive.instruction+actionInstruction(config.imageProtocol,true)+layoutInstruction(config.imageProtocol,true)+await distributionHint(config,artist),JSON.stringify(input),signal,result=>{
         const conflicts=Array.isArray(result.conflicts)?result.conflicts.filter(x=>typeof x==='string'&&x.trim()):[];
         if(conflicts.length)return {conflicts,summary:String(result.summary??'')};
         let borrowedStyle;
@@ -434,7 +451,7 @@ export async function planPortrait(config,character,design,observations,signal) 
             borrowedStyle={...borrowedStyle,name:'本次参考图提炼画风',reference:true};
         }
         const plan=composePortrait(portraitPlannedFields(result,design));
-        return {plan:artist?filterArtistPlannerScene(plan):plan,summary:String(result.summary??''),
+        return {plan:arrangeScene(config.imageProtocol,planMotion(config.imageProtocol,archive.apply(artist?cleanPlanner(plan,config.imageProtocol):plan,result),result,input,[],true),result,input,[],true),summary:String(result.summary??''),
             adopted:Array.isArray(result.adopted)?result.adopted.filter(x=>typeof x==='string'):[],conflicts:[],...(borrowedStyle?{borrowedStyle}:{})};
     },'poster');
 }
@@ -461,7 +478,7 @@ export async function rewriteScene(config,key,plan,fields,directions,signal) {
         let changes = result.changes;
         if (artist && changes && !Array.isArray(changes) && typeof changes==='object') {
             changes = Object.fromEntries(fields.filter(({path})=>Object.hasOwn(changes,path))
-                .map(({path})=>[path,filterArtistPlannerScene({base:changes[path]}).base]));
+                .map(({path})=>[path,cleanPlanner({base:changes[path]},config.imageProtocol||'nai').base]));
         }
         return applyRevision(plan,fields,changes);
     });
@@ -472,12 +489,13 @@ export function naiBody(model, plan, style, options = {}) {
     const v5 = model === MODELS[1];
     if (!plan.base?.trim()) throw Error('请填写画面正面提示词。');
     const draw = drawOptions(options);
-    const compiled = compileImagePrompt('nai',plan,style);
+    const layout=computeLayout(plan,v5);
+    const compiled = compileImagePrompt('nai',projectedPlan(plan,layout),style);
     const {negative,characters} = compiled;
     const input = style?.reference && !style.artist ? referenceNaiQuality(compiled.base,model,!!options.quality) : compiled.base;
     if (characters.length > (v5 ? 22 : 6)) throw Error('独立角色提示词超过当前模型的上限。');
-    const useCoords = !!plan.shot && characters.length > 1 && plan.characters.some(role => role.side === 'left' || role.side === 'right');
-    const centers = characters.map((_,index) => ({x:useCoords ? ({left:0.3,right:0.7}[plan.characters[index]?.side] ?? 0.5) : 0.5,y:0.5}));
+    const useCoords=layout.enabled&&layout.rows.length===characters.length;
+    const centers=characters.map((_,index)=>useCoords?{x:layout.rows[index].x,y:layout.rows[index].y}:{x:.5,y:.5});
     const caption = key => characters.map((c,index) => ({char_caption:c[key] || '', centers:[centers[index]]}));
     return {model, input, action:'generate', parameters:{
         params_version:v5 ? 4 : 3, width:draw.width, height:draw.height, steps:draw.steps, scale:draw.scale,
@@ -622,6 +640,15 @@ export function makeImageRequest(connection, plan, style, options, references = 
         connection={...boundNaiQuality(connection,parameterResult),naiParameterDecision:parameterResult.decision};options=parameterResult.draw;
     }
     const prepared=buildImageRequest(connection,plan,style,options,references,styleReference);
+    // UI-only provenance is never placed in the native or relay payload.
+    if(connection.imageProtocol==='nai'&&plan.characters?.length&&prepared.body.parameters?.characterPrompts?.length===plan.characters.length){
+        const layout=computeLayout(plan,naiFormat(connection)===MODELS[1]);
+        const projected=projectedPlan(plan,layout);
+        prepared.naiLayout=layout;
+        if(projected.characters.some(r=>r.naiLook))prepared.naiLooks=projected.characters.map(r=>r.naiLook?structuredClone(r.naiLook):null);
+        const notes=motionReview(projected);
+        if(notes)prepared.naiMotionNotes=notes;
+    }
     if(parameterResult?.decision)Object.assign(prepared,{naiParameterDecision:structuredClone(parameterResult.decision),
         naiParameterBaseDraw:structuredClone(connection.naiParameterBaseDraw ?? parameterBaseDraw),
         ...(connection.naiParameterBinding?{naiParameterBinding:structuredClone(connection.naiParameterBinding)}:{}),
@@ -643,13 +670,13 @@ function buildImageRequest(connection, plan, style, options, references = [], st
         const mode=connection.comfyPromptMode || 'tags';
         if (style?.artist) {
             const protocol=mode==='tags' ? 'comfy-tags' : 'comfy';
-            const rendered=renderShot(cleanStructureForStyle(plan,style),mode==='tags' ? 'nai' : protocol);
+            const rendered=renderShot(cleanStructureForStyle(plan,style),mode==='tags' ? 'nai' : protocol,false);
             const prompt=artistPrompt(rendered,style.artist,protocol,!!workflow?.negative);
             return buildComfyRequest(workflow,mode,{positive:prompt.base,negative:prompt.negative},options);
         }
         let positive,negative;
         if (mode==='tags') {
-            const tags=compileImagePrompt('nai',plan,style);
+            const tags=compileImagePrompt('nai',plan,style,false);
             positive=[tags.base,...tags.characters.map(role=>role.positive)].filter(Boolean).join(', ');
             negative=[tags.negative,...tags.characters.map(role=>role.negative)].filter(Boolean).join(', ');
         } else if (style?.reference) {

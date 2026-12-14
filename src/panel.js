@@ -1,3 +1,4 @@
+import {trialMarkup} from './illustration/nai-trial-view.js';
 import {layoutStrip} from './daily/interface.js';
 import {comfyParametersMarkup} from './comfy-parameters-view.js';
 import {referenceStyleTestMarkup} from './reference-style-test-view.js';
@@ -118,7 +119,7 @@ export function workshopPanel(samplers) {
     const modelButtons = Object.entries(MODEL_NAMES).map(([id, label]) =>
         `<button type="button" data-nai-model="${id}" aria-pressed="false" data-lock>${label}</button>`).join('');
     return `
-    <header class="studio-brand-header"><button type="button" aria-label="返回" title="返回" data-field="pageBack">${studioIcon('back')}</button><span class="avs-sign"><span class="avs-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="m5.5 17 1.2-4 10-10a1.4 1.4 0 0 1 2 0L21 5.3a1.4 1.4 0 0 1 0 2l-10 10L5 19Zm9-11 4 4M4 22h16M5 3v5M2.5 5.5h5"/></svg></span><span class="avs-byline"><h2 class="avs-name">视觉工坊</h2><span class="avs-release"><b>AVS</b>R1.8.0-ng.14</span></span></span><button type="button" data-field="pageMenu" aria-label="切换页面" aria-controls="avs-top-nav avs-create-nav" aria-expanded="false" hidden>菜单</button><button type="button" class="studio-close" data-field="close" aria-label="关闭视觉工坊" title="关闭">${studioIcon('close')}</button></header>
+    <header class="studio-brand-header"><button type="button" aria-label="返回" title="返回" data-field="pageBack">${studioIcon('back')}</button><span class="avs-sign"><span class="avs-emblem" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="m5.5 17 1.2-4 10-10a1.4 1.4 0 0 1 2 0L21 5.3a1.4 1.4 0 0 1 0 2l-10 10L5 19Zm9-11 4 4M4 22h16M5 3v5M2.5 5.5h5"/></svg></span><span class="avs-byline"><h2 class="avs-name">视觉工坊</h2><span class="avs-release"><b>AVS</b>R1.8.0-ng.21</span></span></span><button type="button" data-field="pageMenu" aria-label="切换页面" aria-controls="avs-top-nav avs-create-nav" aria-expanded="false" hidden>菜单</button><button type="button" class="studio-close" data-field="close" aria-label="关闭视觉工坊" title="关闭">${studioIcon('close')}</button></header>
     <nav id="avs-top-nav" class="studio-nav" aria-label="视觉工坊主分类">${tabButtons}</nav>
     <nav id="avs-create-nav" class="studio-subnav" data-field="creationNav" aria-label="创作类型">${creationButtons}</nav>
     <div class="studio-scroll" data-field="scroll">
@@ -427,6 +428,7 @@ export function workshopPanel(samplers) {
         <div class="studio-group studio-stack"><h4 class="studio-group-heading">当前画风</h4><p class="studio-note" data-field="styleStatus" role="status"></p><button type="button" data-field="styleDefault" data-lock>恢复默认画风</button><p class="studio-note" data-field="referenceTransport" role="status" hidden></p></div>
         <div class="studio-stack studio-generation-pane" data-generation-pane="nai">
           <h4 class="studio-group-heading">NovelAI · 画师串与出图参数</h4>
+          ${trialMarkup()}
           <div class="studio-stack studio-generation-host" data-field="naiStyleHost"></div>
           <div class="studio-group studio-stack" data-field="naiParametersHost">
             <h4 class="studio-group-heading">影响出图的参数</h4>

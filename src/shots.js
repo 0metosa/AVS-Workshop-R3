@@ -1,5 +1,8 @@
+import {spaceResolver,naiSpace} from './illustration/nai-space.js';
+import {includesCue} from './illustration/nai-vocabulary.js';
+import {naiContacts} from './illustration/nai-contact.js';
 import {identityCaption} from './identity.js';
-import {renderSceneStructure} from './scene-structure.js';
+import {renderSceneStructure,normalizeSceneStructure} from './scene-structure.js';
 
 export const SHOT_FIELDS = {framing:'景别', camera:'视角与机位', layout:'构图', focus:'视觉焦点', lighting:'光线'};
 export const SHOT_ROLE_FIELDS = {outfit:'这一幕的穿搭', pose:'动作与姿势', expression:'表情', gaze:'视线'};
@@ -69,7 +72,7 @@ const shotSentences = parts => parts.filter(Boolean).map(part => part.trim().rep
 const screenSide = role => role.side && role.side !== 'auto' ? role.side : '';
 const screenDepth = role => role.depth && role.depth !== 'auto' ? role.depth : '';
 
-export function renderShot(plan, protocol) {
+export function renderShot(plan, protocol, preserveProps=protocol==='nai') {
     if (!plan.shot) return renderSceneStructure(plan,protocol);
     assertCoherentFraming(plan.shot.framing);
     const tagMode = protocol === 'nai';
@@ -77,6 +80,9 @@ export function renderShot(plan, protocol) {
     const roles = new Map(plan.characters.map((role,index) => [role.id,{...role,number:index+1}]));
     const interactions = (plan.interactions ?? []).filter(rel => roles.has(rel.actor) && (!rel.target || roles.has(rel.target)));
     const subject = id => 'Subject ' + roles.get(id).number;
+    const resolve=tagMode&&preserveProps?spaceResolver(plan):null;
+    const contact=resolve?naiContacts(plan.sceneStructure?
+        {...plan,sceneStructure:normalizeSceneStructure(plan.sceneStructure,plan.characters)}:plan,roles,resolve):null;
     const interactionsText = interactions.map(rel => shotSentences([
         subject(rel.actor) + ' ' + rel.action + (rel.target ? ' (directed toward ' + subject(rel.target) + ')' : ''),
         rel.target && rel.response && subject(rel.target) + ' ' + rel.response,
@@ -101,16 +107,31 @@ export function renderShot(plan, protocol) {
             role.outfit && 'Outfit at this instant: ' + role.outfit, role.pose && 'Pose and action: ' + role.pose,
             role.expression && 'Expression: ' + role.expression, role.gaze && 'Gaze: ' + role.gaze
         ])};
-        const actions = interactions.filter(rel => rel.actor === role.id || rel.target === role.id).map(rel => {
+        const own=contact?.local.get(role.id)??[];
+        const pose=plan.sceneStructure?.poses?.find(p=>p.actor===role.id);
+        const roleText=[fixed,role.pose,pose?.limbs,pose?.phase,pose?.support].filter(Boolean).join(', ').toLowerCase();
+        const contains=s=>s&&(/^[A-Za-z -]+$/.test(s)?includesCue(roleText,s):roleText.includes(s.toLowerCase()));
+        const actions = interactions.filter(rel => rel.actor === role.id || rel.target === role.id || preserveProps && rel.holder === role.id).map(rel => {
             const outgoing = rel.actor === role.id;
             const other = roles.get(outgoing ? rel.target : rel.actor);
-            const position = other && shotList(screenSide(other),screenDepth(other));
-            const action = outgoing ? rel.action : rel.response;
-            return shotList(action,action && position && 'interacting with the person at ' + position,
-                rel.holder === role.id && rel.object, outgoing && rel.contact);
+            const position = !contact && other && shotList(screenSide(other),screenDepth(other));
+            const action = outgoing ? rel.action : rel.target===role.id?rel.response:'';
+            const prop = rel.holder===role.id && rel.object;
+            const word=contact?contact.resolve(action||'',role.id):action;
+            const object=prop&&contact?contact.resolve(prop,role.id):prop;
+            return shotList(word,word && position && 'interacting with the person at ' + position,
+                object && !(contact&&(contains(object)||word&&word.toLowerCase().includes(object.toLowerCase()))) && object,!contact && outgoing && rel.contact);
         });
-        return {...role,positive:shotList(fixed,role.outfit,role.pose,role.expression,role.gaze,
-            leftRight && (leftRight === 'center' ? 'centered in the frame' : 'on the ' + leftRight),depth && 'in the ' + depth,...actions)};
+        const details=own.filter(c=>!contains(c));
+        const motion=role.naiMotion?.pose===role.pose&&role.naiMotion?.actions?.length;
+        return {...role,positive:shotList(fixed,...(motion&&contact?[role.pose,role.outfit]:[role.outfit,role.pose]),role.expression,role.gaze,
+            (contact&&role.frameCue) || leftRight && (leftRight === 'center' ? 'centered in the frame' : 'on the ' + leftRight),depth && 'in the ' + depth,...actions,...details)};
     });
-    return renderSceneStructure({...plan,base,characters},protocol);
+    if(!contact)return renderSceneStructure({...plan,base,characters},protocol);
+    const rendered=naiSpace({...plan,base:resolve(base),characters:characters.map(c=>({...c,positive:resolve(c.positive,c.id)})),
+        sceneStructure:contact.structure},resolve);
+    const normalize = value => value.trim().toLowerCase().replace(/[_\s]+/g,' ');
+    const seen = new Set(rendered.base.split(/[,;\n]/).map(normalize));
+    const extra = contact.shared.filter(cue=>!seen.has(normalize(cue)));
+    return extra.length ? {...rendered,base:shotList(rendered.base,...extra)} : rendered;
 }

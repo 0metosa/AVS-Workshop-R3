@@ -2,6 +2,7 @@ import {archiveScope} from './identity.js';
 import {sourceAt,withPassages} from './scene.js';
 import {replyRevision} from './moment.js';
 import {comfyConnectionInfo} from './comfy-connection.js';
+import {cleanLayout} from './illustration/nai-layout-state.js';
 import {portraitReceipt} from './portrait/receipt.js';
 
 const paused=message=>Object.assign(Error(message),{illustrationPaused:true});
@@ -128,6 +129,7 @@ export function editSnapshot(request, config) {
         const p=pick(plan,'base negative userDirected focus');
         p.characters=(plan.characters??[]).map(role=>{
             const c=pick(role,'id archiveId label positive negative outfit pose expression gaze side depth appearanceChanged useReferenceImage identityOverride');
+            if(role.naiFrame)c.naiFrame=pick(role.naiFrame,'x y frame source issue');
             if(role.drawIdentity)c.drawIdentity=pick(role.drawIdentity,'name romanName work tags features');
             return c;
         });
@@ -198,7 +200,7 @@ function recoveryReceipt(id,scope,card,source,config,request,draw,previous,queue
         draw:{...pick(draw,'width height count seed steps sampler scale rescale quality'),
             ...(params?{...pick(params,'width height seed steps sampler scale'),...pick({rescale:params.cfg_rescale,quality:params.qualityToggle},'rescale quality')}:{})},
         promptReview:{version:1,...pick(request.promptReview,'confirmedAt'),
-            fields:clean(request.promptReview?.fields),originals:clean(request.promptReview?.originals)}};
+            fields:clean(request.promptReview?.fields),originals:clean(request.promptReview?.originals),...cleanLayout(request.promptReview?.layout)}};
     if(group)r.group={...pick(group,'batchId id ordinal count revision'),ranges:group.ranges.map(([start,end])=>[start,end])};
     if(poster)Object.assign(r,portraitReceipt(request,config,edit));
     return r;
