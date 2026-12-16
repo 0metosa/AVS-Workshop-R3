@@ -61,6 +61,7 @@ import {createWorkQueue} from './work-queue.js';
 import {createWorkQueueView} from './work-queue-view.js';
 import {direct,gate,remember} from './lite-policy.js';
 import {shouldIllustrate} from './api.js';
+import {dailyConfig,bindDaily,modelKind} from './daily-mode.js';
 import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
@@ -219,7 +220,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     let briefSource, briefRetry;
     let lastNaiPortrait, draftStyle, draftReference, draftUserDirected = false, artistDraftTemplate, qualityTouched=false;
     let artistDraftImportedRecipe,artistImportBatch,artistImportIndex=0,artistImportEpoch=0;
-    let draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
+    let draftDaily,draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
     const thumbnailUrls = [];
     const roleBindings = new WeakMap();
     const requestLog = {};
@@ -752,6 +753,9 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (imageKind==='comfy') {
             connection.comfyWorkflow = settings().comfyWorkflow;
             connection.imageModel = connection.comfyWorkflow?.name;
+            connection.dailyR4={...stored.dailyR4};
+            const daily=dailyConfig(connection);
+            if(daily)connection.comfyPromptMode=daily.kind==='moss'?'prose':'tags';
         }
         const sourceImageBase=connection.imageBase;
         connection.openaiReferenceMode=readOpenAIReferenceMode(sourceImageBase,connection.imageModel);
@@ -823,6 +827,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
     function activeStyle() { return savedStyles().find(style => style.id === settings().selectedStyle); }
     const comfyFields = {positive:'comfyPositive',negative:'comfyNegative',output:'comfyOutput',seed:'comfySeed'};
     function showComfyWorkflow(workflow) {
+        const recognized=modelKind(workflow);
+        if(recognized&&settings().dailyR4?.engine!=='manual')field('comfyPromptMode').value=recognized==='moss'?'prose':'tags';
         field('comfyCheckStatus').textContent='';
         field('comfyBindings').hidden = !workflow;
         field('comfyDelete').disabled = !!job || !workflow;
@@ -883,6 +889,11 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if(!isCurrent())throw Error('导入期间连接或工作流已变化，本次未覆盖当前工作流。');
         const stored=settings(),proposal={...stored,comfyWorkflow:workflow,
             ...(Array.isArray(stored.comfyProfiles)?{comfyProfiles:structuredClone(stored.comfyProfiles)}:{})};
+        const model=modelKind(workflow);
+        if(model&&stored.dailyR4?.engine!=='manual'){
+            proposal.comfyPromptMode=model==='moss'?'prose':'tags';
+            field('comfyPromptMode').value=proposal.comfyPromptMode;
+        }
         captureCurrentComfyProfile(proposal,uniqueId);
         for(const key of ['comfyWorkflow','comfyProfiles','activeComfyProfile','comfyPromptMode'])if(Object.hasOwn(proposal,key))stored[key]=proposal[key];
         save();comfyProfiles?.refresh();showComfyWorkflow(stored.comfyWorkflow);syncImageFields();
@@ -2441,7 +2452,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (job) for (const node of card.querySelectorAll('[data-lock]')) node.disabled = true;
     }
     function setDraft(plan, source = null, applyStyle = true, savedStyle, savedReference) {
-        draftSceneStructure=undefined;draftSceneStructureKey=undefined;draftNaiOrder=undefined;
+        draftDaily=undefined;draftSceneStructure=undefined;draftSceneStructureKey=undefined;draftNaiOrder=undefined;
         draftAnchor = source;
         draftStyle = savedStyle ? structuredClone(savedStyle) : undefined;
         draftReference = savedReference && (savedReference.history || savedStyle?.reference) ? structuredClone(savedReference) : undefined;
@@ -2458,6 +2469,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         for (const role of plan.characters) addRole(role);
         showShot(plan);
         draftSceneStructureKey=scenePlanKey(getDraft());
+        draftDaily=plan.dailyFrame;
         draftSceneStructure=plan.sceneStructure ? structuredClone(plan.sceneStructure) : undefined;
         field('sceneStructureBox').hidden=!draftSceneStructure;
         field('sceneStructureSummary').textContent=sceneStructureSummary(plan);
@@ -2495,6 +2507,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const shot = shotInputs(field('shotFields'));
         const interactions = Array.from(field('shotActions').children).filter(row => !row.hidden).map(shotInputs);
         const current={...draft,...normalizeShot({shot,interactions,characters},characters)};
+        if(draftDaily){
+            if(scenePlanKey(current)===draftSceneStructureKey)current.dailyFrame=draftDaily;
+            else if(draftDaily.level>=2)throw Error('成人草稿已修改，请从原文重新提取并核对。');
+        }
         if(draftSceneStructure && scenePlanKey(current)===draftSceneStructureKey) return {...current,sceneStructure:structuredClone(draftSceneStructure)};
         if(draftSceneStructure)field('sceneStructureNote').textContent='你已修改画面或动作，旧自动关系已停用；本轮按当前填写的内容生成。重新提取草稿可更新关系。';
         return current;
@@ -2690,7 +2706,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
             return await action(job.signal);
         } catch(error) {
             if (!disposed) {
-                if(error.code==='PROMPT_REVIEW_CANCELLED')setStatus(error.message,'info');
+                if(error.code==='DAILY_SKIP'){autoStatus(error.message);setStatus(error.message,'info');}
+                else if(error.code==='PROMPT_REVIEW_CANCELLED')setStatus(error.message,'info');
                 else if (error.code==='AVS_TEXT_STOPPED'||error.comfySubmissionUnknown) notify(error.message, 'warning');
                 else if (job.signal.aborted) setStatus('已取消等待。此前已完成的图片保留。', 'warning');
                 else notify(phase + '失败 · ' + error.message, 'error');
@@ -3633,6 +3650,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
 
     async function prepareImageRequest(connection,plan,style,draw,references,reference,signal) {
         requireCreationArtist(connection,style);
+        if(plan.dailyFrame?.level>=2){
+            connection.dailyR4={...settings().dailyR4};
+            if(connection.imageProtocol!=='comfy'||references?.length||reference)throw Error('成人插画仅支持原日常工作流，不能附带参考图。');
+        }
         let request=makeImageRequest(connection,plan,style,draw,references,reference);
         if(request.naiParameterDecision && typeof syncNaiAdjustmentUI==='function') {lastNaiParameterDecision=request.naiParameterDecision;syncNaiAdjustmentUI();}
         if (style?.artist) return request;
@@ -3664,6 +3685,14 @@ export function installStudio(host, owner, kind, css, warm=true) {
         for (const kind of keyKinds) if (!connection[kind+'Key']) connection[kind+'Key']=readKey(kind,connection[kind+'Base'] || '',generationCategory(connection)==='nai'?'nai':'other');
         const keyKind=p==='comfy'||nativeProtocols.includes(p)?p:connection.imageProvider==='other'?'other':'nai';
         connection.imageKey=connection.imageKey || connection[keyKind+'Key'];
+        if(p==='comfy'){
+            connection.dailyR4={...settings().dailyR4};
+            connection.onRequest=(type,path,body)=>{
+                if(disposed||snapshot.scope!==archiveScope(context()))return;
+                requestLog[type]=path+'\n'+JSON.stringify(requestPreview(body,keyKinds.map(k=>connection[k+'Key']).filter(Boolean)),null,2).slice(0,120000);
+                showRequestPreview();
+            };
+        }
         return connection;
     }
     async function captureDrawingJob(sourceOverride,{automatic=false}={}) {
@@ -3931,7 +3960,12 @@ export function installStudio(host, owner, kind, css, warm=true) {
             if(!['gemini','comfy'].includes(c.imageProtocol))throw Error('自动提交仅支持 Gemini 原生或 ComfyUI，请先切换连接。');
             validateImageConnection(c);
             if(!c.visionKey||!c.visionModel)throw Error('请先配置提示词模型。');
-            if(options.mode==='smart'){
+            const daily=dailyConfig(c);
+            if(daily?.level){
+                prepared.snapshot.connection.dailySmart=options.mode==='smart';
+                prepared.snapshot.connection.previousFrame=autoHistory.get(scope)?.frame;
+            }
+            if(options.mode==='smart'&&!daily?.level){
                 autoStatus('正在判断是否值得绘制…');
                 const draw=await run(next=>shouldIllustrate(c,source,next),true,signal);
                 if(!draw){autoStatus('跳过 · 本轮没有突出画面');return null;}
@@ -3946,6 +3980,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const connection=jobConnection(prepared.snapshot);
             // No image preparation, upload or generation until the user starts this draft.
             const result=await prepareJobPlan(prepared.snapshot,connection,next);
+            if(result.plan.dailyFrame?.level>=2)prepared.snapshot.draw.count=1;
+            delete prepared.snapshot.connection.previousFrame;
             prepared.snapshot.plan=result.plan;prepared.snapshot.style=result.style;
             if (isSelectedFloor(source)) setDraft(result.plan,source,true,result.style);
         },true,signal);
@@ -4235,16 +4271,22 @@ export function installStudio(host, owner, kind, css, warm=true) {
                     autoTickets.set(id,{valid,insert:options.insert===true});
                     try{workQueue.enqueue(s,{label:prepared.label,id,held:false});}
                     catch(e){autoTickets.delete(id);throw e;}
-                    remember(autoHistory,s.scope,s.source);autoStatus('第 '+s.source.index+' 楼已加入自动绘图队列');return;
+                    remember(autoHistory,s.scope,s.source);
+                    if(s.plan?.dailyFrame)autoHistory.get(s.scope).frame=s.plan.dailyFrame.prompt.slice(0,1200);
+                    autoStatus('第 '+s.source.index+' 楼已加入自动绘图队列');return;
                 }
                 workQueue.enqueue(prepared.snapshot,{label:prepared.label,held:true});notify('自动草稿已加入待审阅清单，确认后才会生图。');},
-            onError:error=>{autoStatus(error.message);notify('自动画面 · '+error.message,'warning')}});
+            onError:error=>{autoStatus(error.message);if(error.code!=='DAILY_SKIP')notify('自动画面 · '+error.message,'warning')}});
         void illustrationStore.mount(field('pendingImages'));
         queueView=createWorkQueueView({host,field,queue:workQueue,matches:s=>belongsToChat(s,context()),capture:()=>captureDrawingJob(),settings,saveSettings:save,
             onAutomaticChange:()=>{
                 autoEpoch++;autoTickets.clear();automatic.settingsChanged();
 
             },onError:error=>notify(error.message,'warning'),confirm:feedback.confirm});
+        bindDaily(field('dailyPanel'),settings,()=>{
+            autoEpoch++;autoTickets.clear();automatic.settingsChanged();save();
+            showComfyWorkflow(settings().comfyWorkflow);
+        });
         comfyParameters=createComfyParametersView({host,field,workflow:()=>settings().comfyWorkflow,scope:comfyParameterScope,onLoadMetadata:()=>run(checkCurrentComfy),busy:()=>!!job,status:setStatus,onApply:next=>{
             settings().comfyWorkflow=next;captureCurrentComfyProfile(settings(),uniqueId);save();
             showComfyWorkflow(settings().comfyWorkflow);comfyProfiles?.refresh();syncImageFields();
@@ -4545,7 +4587,14 @@ export function installStudio(host, owner, kind, css, warm=true) {
             save();
             comfyProfiles?.captureCurrent();
         };
-        field('comfyPromptMode').onchange=()=>{settings().comfyPromptMode=text('comfyPromptMode');save();comfyProfiles?.captureCurrent();};
+        field('comfyPromptMode').onchange=()=>{
+            if(modelKind(settings().comfyWorkflow)&&settings().dailyR4?.engine!=='manual'){
+                settings().dailyR4={...settings().dailyR4,engine:'manual'};
+                field('dailyPanel').querySelector('[data-daily="engine"]').value='manual';
+                autoEpoch++;autoTickets.clear();automatic.settingsChanged();
+                notify('已切回原提示词格式，日常专属配图暂停。','info');
+            }
+            settings().comfyPromptMode=text('comfyPromptMode');save();comfyProfiles?.captureCurrent();};
         for (const name of ['floor','mode','comicFloor']) field(name).onchange = () => {
             manualComicSource=null;
             if (name==='comicFloor') { field('floor').value=text('comicFloor'); field('mode').value='scene'; }
@@ -4878,6 +4927,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
                     if(field('imageLibrary').open)field('imageLibrary').close();
                     comicHistory.close();
                     void illustrationStore.render();
+                    delete requestLog.result;
                     delete requestLog.vision;
                     delete requestLog.image;
                     showRequestPreview();

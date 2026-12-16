@@ -45,6 +45,28 @@ function text(value,max,label) {
     if (clean.length>max) invalid(label+'超过 '+max+' 字符，请保留关键空间和动作信息后重试。');
     return clean;
 }
+// Compact complete phrases before the strict schema check. Never cut a word or a negation in half.
+export function compactScene(s){
+    if(!record(s))return;
+    function shorten(value,max){
+        if(typeof value!=='string'||value.length<=max)return value;
+        const parts=[...new Set(value.trim().split(/(?<=[。！？；.!?;，,])\s*/u).filter(Boolean))];
+        const kept=[];
+        for(const part of parts){
+            if([...kept,part].join(' ').length>max)break;
+            kept.push(part);
+        }
+        return kept.length?kept.join(' '):value;
+    }
+    function fit(o,limits){
+        if(record(o))for(const [key,n] of Object.entries(limits))if(typeof o[key]==='string')o[key]=shorten(o[key],n);
+    }
+    fit(s,rootText);
+    for(const [key,limits] of [['objects',objectText],['poses',poseText],['relations',{detail:240}]]){
+        if(Array.isArray(s[key]))s[key].forEach(row=>fit(row,limits));
+    }
+    if(Array.isArray(s.mustShow))s.mustShow=s.mustShow.map(v=>shorten(v,160));
+}
 function texts(value,fields,label) {
     return Object.fromEntries(Object.entries(fields).map(([key,max])=>[key,text(field(value,key),max,label+' '+key)]));
 }
