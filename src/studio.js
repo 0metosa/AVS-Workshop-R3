@@ -59,6 +59,8 @@ import {createRevisionView} from './revision-view.js';
 import {createStyleProfilesView} from './style-profiles-view.js';
 import {createWorkQueue} from './work-queue.js';
 import {createWorkQueueView} from './work-queue-view.js';
+import {direct,gate,remember} from './lite-policy.js';
+import {shouldIllustrate} from './api.js';
 import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
@@ -86,9 +88,9 @@ import {createWorkspaceLayout} from './workspace-layout.js';
 import {chooseNames,momentReceipt,momentLabel} from './moment.js';
 import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
-export function installStudio(host, owner, kind, css) {
+export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -101,6 +103,9 @@ export function installStudio(host, owner, kind, css) {
     const stylePicker=createRestylePicker(host,event=>{
         if(event.detail)lastStudioTap={when:event.timeStamp,x:event.clientX,y:event.clientY};
     });
+    let autoEpoch=0;const autoHistory=new Map(),autoTickets=new Map(),autoRequests=new WeakSet(),liveAuto=new WeakMap();
+    const autoOptions=()=>settings().automaticDrawing||{};
+    function autoStatus(message){const el=field('liteStatus');if(el)el.textContent=message;}
     const promptReview=createPromptReview(host,()=>lastStudioTap);
     async function reviewRequests(entries,signal,title,valid=()=>true){
         signal?.throwIfAborted();const scope=archiveScope(context());
@@ -109,10 +114,11 @@ export function installStudio(host, owner, kind, css) {
     }
     async function generate(connection,key,request,signal,onReceiving,taskId){
         const resuming=connection.imageProtocol==='comfy'&&!!taskId;
+        const unattended=autoRequests.delete(request);
         const valid=()=>!request.reviewValid||request.reviewValid();
-        if(!resuming&&!await promptReview.approved(request))await reviewRequests([{request,connection,style:{artist:connection.artistString},note:request.momentNote,label:'确认本次出图'}],signal,'审阅并确认生图',valid);
+        if(!unattended&&!resuming&&!await promptReview.approved(request))await reviewRequests([{request,connection,style:{artist:connection.artistString},note:request.momentNote,label:'确认本次出图'}],signal,'审阅并确认生图',valid);
         if(!valid())throw Error('创作来源已改变，本轮未提交生图。');
-        if(!resuming&&!await promptReview.approved(request))throw Error('提示词或参数已改变，请重新审阅。');
+        if(!unattended&&!resuming&&!await promptReview.approved(request))throw Error('提示词或参数已改变，请重新审阅。');
         if(!resuming&&request.beforeReviewedSubmit)await request.beforeReviewedSubmit();
         if(!resuming&&host.navigator?.onLine===false)throw Object.assign(Error('浏览器已离线，本次未提交。联网后请重新确认。'),{illustrationPaused:true,notSent:true});
         const receipt=request.illustration;
@@ -161,11 +167,12 @@ export function installStudio(host, owner, kind, css) {
     function syncDialogViewport() {
         const width = viewport?.width || host.innerWidth;
         const height = viewport?.height || host.innerHeight;
-        viewportStyle.textContent = ':root {'
+        const nextViewport = ':root {'
             + '--avs-visible-top:' + (viewport?.offsetTop ?? 0) + 'px;'
             + '--avs-visible-left:' + (viewport?.offsetLeft ?? 0) + 'px;'
             + '--avs-visible-width:' + width + 'px;'
             + '--avs-visible-height:' + height + 'px;}';
+        if(viewportStyle.textContent!==nextViewport)viewportStyle.textContent=nextViewport;
         navigation?.fit(height);
     }
     syncDialogViewport();
@@ -221,7 +228,14 @@ export function installStudio(host, owner, kind, css) {
     let naiTrials,referenceStyleTests,comfyParameters,activeNaiAdvancedModel,lastNaiParameterDecision;
     let generationCategories=null, genericKeyOwner='other';
     let comfyObjectInfoCache,comfyImportEpoch=0;
-    const field = key => dialog.querySelector('[data-field="' + key + '"]');
+    const fields=new Map();
+    function field(key){
+        const cached=fields.get(key);
+        if(cached && dialog.contains(cached))return cached;
+        const el=dialog.querySelector('[data-field="'+key+'"]');
+        if(el)fields.set(key,el);else fields.delete(key);
+        return el;
+    }
     const text = key => field(key).value.trim();
     const checked = key => field(key).checked;
     const passagePicker = createPassagePicker({document,field,isCurrent:isSelectedFloor,
@@ -2138,6 +2152,8 @@ export function installStudio(host, owner, kind, css) {
         }
         prompt.textContent=prompts.join('\n');
     }
+    const snippets=new WeakMap();
+    let lastFloors;
     async function refresh(reset = false) {
         if (!dialog?.open) return;
         schedulePreparation();
@@ -2145,15 +2161,33 @@ export function installStudio(host, owner, kind, css) {
         syncFandom(reset);
         void groups.sync(reset);
         const latestRequest = ++refreshVersion, select = field('floor');
-        const chat = context().chat || [], prior = reset ? 'latest' : (select.value || 'latest');
-        const options = [new Option('最新 AI 回复','latest')];
-        for (let i=chat.length-1; i>=0; i--) {
-            const body = prose(chat[i],context());
-            if (body) options.push(new Option('#' + i + ' · ' + body.replace(/\s+/g,' ').slice(0,42), String(i)));
+        const ctx=context(),chat = ctx.chat || [], prior = reset ? 'latest' : (select.value || 'latest');
+        const rules=replyReader.config(ctx),policy=replyReader.policyKey(rules);
+        const items=[['latest','最新 AI 回复']];
+        for(let i=chat.length-1;i>=0;i--){
+            const m=chat[i];
+            if(!m||typeof m!=='object'||m.is_user||m.is_system||m.extra?.isSmallSys)continue;
+            const raw=String(m.mes??'');
+            let row=snippets.get(m);
+            if(!row||row.raw!==raw||row.policy!==policy){
+                const body=replyReader.read(raw,rules).narrative;
+                row={raw,policy,label:body?body.replace(/\s+/g,' ').slice(0,42):''};
+                snippets.set(m,row);
+            }
+            if(row.label)items.push([String(i),'#'+i+' · '+row.label]);
         }
-        select.replaceChildren(...options);
-        select.value = options.some(item => item.value === prior) ? prior : 'latest';
-        field('comicFloor').replaceChildren(...options.map(option=>new Option(option.text,option.value)));
+        const comic=field('comicFloor');
+        if(!lastFloors || lastFloors.length!==items.length ||
+           items.some(([v,t],i)=>lastFloors[i][0]!==v||lastFloors[i][1]!==t)){
+            for(const el of [select,comic]){
+                const fragment=document.createDocumentFragment();
+                for(const [value,label] of items)fragment.append(new Option(label,value));
+                el.replaceChildren(fragment);
+            }
+            lastFloors=items;
+        }
+        select.value=prior;
+        if(select.selectedIndex<0)select.value='latest';
         field('comicFloor').value=select.value;
         const manual = text('mode') === 'manual';
         field('floorGroup').hidden = manual;
@@ -2193,7 +2227,7 @@ export function installStudio(host, owner, kind, css) {
     }
     function go(page, posterId, origin) {
         if(!Object.hasOwn(STUDIO_PAGES,page))page='draw';
-        dialog.avsJourney?.leave(activePage,page);
+        try{dialog.avsJourney?.leave(activePage,page);}catch(e){console.warn('AVS 导航历史不可用',e);navigation?.reset();}
         dialog.dataset.activePage=page;
         if(page!==activePage&&!job)field('status').textContent='';
         const enteringComic = page === 'comic' && activePage !== 'comic';
@@ -2203,8 +2237,12 @@ export function installStudio(host, owner, kind, css) {
         if(['draw','comic','poster'].includes(page))lastCreationKind=page;
         if(page==='prompts')lastCreationKind='draw';
         if (page==='comic' && text('mode')==='manual') { field('mode').value='scene'; void refresh(); }
-        for (const element of dialog.querySelectorAll('[data-page]')) element.hidden = element.dataset.page !== page;
-        for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.group ? button.dataset.group===group : button.dataset.tab===page));
+        for(const element of dialog.querySelectorAll('section[data-page]')){
+            const selected=element.dataset.page===page;
+            if(element.hidden===selected)element.hidden=!selected;
+            element.style.setProperty('display',selected?'grid':'none','important');
+        }
+        for (const button of dialog.querySelectorAll('[data-avs-tab]')) button.setAttribute('aria-pressed', String(button.dataset.avsGroup ? button.dataset.avsGroup===group : button.dataset.avsTab===page));
         const scroll = field('scroll'); scroll.scrollTop = 0;
         field('creationNav').hidden=group!=='create';
         field('creationContext').hidden=!['draw','comic','poster','prompts'].includes(page);
@@ -3668,6 +3706,7 @@ export function installStudio(host, owner, kind, css) {
     }
     async function executeDrawingJob(snapshot,signal,task={}) {
         if (!sameJobSource(snapshot)) throw Error('请先打开本任务所属的原聊天和回复版本。');
+        const permit=liveAuto.get(snapshot);
         const pending=task.checkpointData?.receiptId;
         if(snapshot.kind!=='comic' && pending){
             if(snapshot.kind==='poster'&&snapshot.card!==fandomCardKey(context()))throw Error('请打开海报所属的原角色卡。');
@@ -3710,7 +3749,8 @@ export function installStudio(host, owner, kind, css) {
                 naiImportedQuality:frozen.quality?structuredClone(frozen.quality):undefined,naiImportedQualityText:frozen.qualityText}:config;
             const requestDraw=frozen?{...draw,...frozen.decision.effective,seed}:{...draw,seed};
             const request=await prepareImageRequest(requestConnection,plan,style,requestDraw,references,reference,signal);
-            request.reviewValid=()=>sameJobSource(snapshot)&&(snapshot.kind!=='poster'||snapshot.card===fandomCardKey(context()));
+            if(permit)autoRequests.add(request);
+            request.reviewValid=()=> (!permit||permit.valid()) && sameJobSource(snapshot)&&(snapshot.kind!=='poster'||snapshot.card===fandomCardKey(context()));
             request.momentNote=momentLabel(snapshot.source);
             if(snapshot.kind==='poster')request.beforeReviewedSubmit=async()=>{
                 if(snapshot.posterParent){
@@ -3756,11 +3796,18 @@ export function installStudio(host, owner, kind, css) {
             catch {temporaryPictures.set(source,[last,...(temporaryPictures.get(source)||[])]);throw Error(request.illustration?.staged?'已回图，到任务页只补保存。':'仅当前页可取，请在图库下载原图。');}
             finally{if(request.illustration)await illustrationStore.render();}
             checkpoint={completed:i+1,lastImageId:last.id,plan,style,...(snapshot.source.moment?{moment:snapshot.source.moment}:{}),...(referenceImageHash?{referenceImageHash}:{})};await task.checkpoint?.(checkpoint);
+            if(permit){
+                autoStatus('第 '+snapshot.source.index+' 楼已保存 '+(i+1)+' 张');
+                if(permit.insert&&permit.valid()){
+                    try{await chatArt.appendAutomatic({floor:snapshot.source.index,label:'剧情插画',asset:'image:'+last.id,blob},permit.valid);}
+                    catch(e){notify('已存图库，插入未确认，请核对原楼层。'+e.message,'warning');}
+                }
+            }
         }
         if (!last) {notify('这项任务的图片已全部保存，请在图库查看。');return {imageId:task.checkpointData?.lastImageId};}
         if (snapshot.kind==='poster' && snapshot.scope===archiveScope(context())) {posterPreview=last;paintPoster();}
         else if (sameJobSource(snapshot) && isSelectedFloor(snapshot.source)) {rows=[last,...rows].slice(0,30);paintPreview(last);}
-        notify('清单图片已保存，可查看后确认插入正文。');
+        notify(permit?'自动绘图已存入图库。':'清单图片已保存，可查看后确认插入正文。');
         return {imageId:last.id};
     }
     async function executeComicJob(snapshot,connection,signal,task) {
@@ -3856,7 +3903,27 @@ export function installStudio(host, owner, kind, css) {
         notify('清单漫画已保存，可在漫画库确认插入正文。');return {comicId:record.historyId};
     }
     async function prepareAutomaticDrawing(source,signal) {
+        const options=autoOptions(),scope=archiveScope(context());
+        if(direct(options)){
+            const skip=gate(autoHistory,scope,source,context().chat,options);
+            if(skip){autoStatus('跳过 · '+skip);return null;}
+        }
         const prepared=await captureDrawingJob(source,{automatic:true});
+        if(direct(options)){
+            const c=jobConnection(prepared.snapshot);
+            if(!['gemini','comfy'].includes(c.imageProtocol))throw Error('自动提交仅支持 Gemini 原生或 ComfyUI，请先切换连接。');
+            validateImageConnection(c);
+            if(!c.visionKey||!c.visionModel)throw Error('请先配置提示词模型。');
+            if(options.mode==='smart'){
+                autoStatus('正在判断是否值得绘制…');
+                const draw=await run(next=>shouldIllustrate(c,source,next),true,signal);
+                if(!draw){autoStatus('跳过 · 本轮没有突出画面');return null;}
+            }
+            signal.throwIfAborted();
+            if(!sameJobSource(prepared.snapshot))return null;
+            prepared.snapshot.draw.count=Math.max(1,Math.min(4,Math.floor(Number(options.count)||1)));
+            prepared.policy=JSON.stringify(options);
+        }
         prepared.snapshot.automatic=true;prepared.snapshot.source.automatic=true;
         await run(async next=>{
             const connection=jobConnection(prepared.snapshot);
@@ -4133,16 +4200,32 @@ export function installStudio(host, owner, kind, css) {
             cardKey:()=>fandomCardKey(context()),uniqueId,confirm:feedback.confirm,status:setStatus,busy:()=>!!job});
         const journal=queueJournal({host,key:id+'-work-queue',settings,save});
         workQueue=createWorkQueue({execute:(snapshot,signal,task)=>run(async next=>{
+            const permit=autoTickets.get(task.id);autoTickets.delete(task.id);
             const source=await rehydrateTask(host,snapshot,context,readConnections,task,pictures);
+            if(permit&&!task.restored){
+                if(!permit.valid())throw Error('自动绘图设置或原文已变化。');
+                liveAuto.set(source,permit);
+            }
             next.throwIfAborted();return executeDrawingJob(source,next,task);
         },true,signal,true),uniqueId,...journal});
-        automatic=createAutomaticDrawing({host,context,settings:()=>({prepare:settings().automaticDrawing?.prepare===true,generate:true}),isBusy:()=>!!job,
-            onPrepare:prepareAutomaticDrawing,onGenerate:prepared=>{workQueue.enqueue(prepared.snapshot,{label:prepared.label,held:true});notify('自动草稿已加入待审阅清单，确认后才会生图。');},
-            onError:error=>notify('自动画面 · '+error.message,'warning')});
+        automatic=createAutomaticDrawing({host,context,settings:()=>({...autoOptions(),prepare:autoOptions().prepare===true&&!workQueue.isPaused(),generate:true}),isBusy:()=>!!job,
+            onPrepare:prepareAutomaticDrawing,onGenerate:prepared=>{
+                if(prepared.policy){
+                    const s=prepared.snapshot,options=autoOptions();
+                    const epoch=autoEpoch;const valid=()=>epoch===autoEpoch&&!disposed&&direct(autoOptions())&&JSON.stringify(autoOptions())===prepared.policy&&sameJobSource(s);
+                    if(!valid()||workQueue.isPaused())return;
+                    const id=uniqueId();
+                    autoTickets.set(id,{valid,insert:options.insert===true});
+                    try{workQueue.enqueue(s,{label:prepared.label,id,held:false});}
+                    catch(e){autoTickets.delete(id);throw e;}
+                    remember(autoHistory,s.scope,s.source);autoStatus('第 '+s.source.index+' 楼已加入自动绘图队列');return;
+                }
+                workQueue.enqueue(prepared.snapshot,{label:prepared.label,held:true});notify('自动草稿已加入待审阅清单，确认后才会生图。');},
+            onError:error=>{autoStatus(error.message);notify('自动画面 · '+error.message,'warning')}});
         void illustrationStore.mount(field('pendingImages'));
         queueView=createWorkQueueView({host,field,queue:workQueue,matches:s=>belongsToChat(s,context()),capture:()=>captureDrawingJob(),settings,saveSettings:save,
             onAutomaticChange:()=>{
-                automatic.settingsChanged();
+                autoEpoch++;autoTickets.clear();automatic.settingsChanged();
 
             },onError:error=>notify(error.message,'warning'),confirm:feedback.confirm});
         comfyParameters=createComfyParametersView({host,field,workflow:()=>settings().comfyWorkflow,scope:comfyParameterScope,onLoadMetadata:()=>run(checkCurrentComfy),busy:()=>!!job,status:setStatus,onApply:next=>{
@@ -4173,7 +4256,25 @@ export function installStudio(host, owner, kind, css) {
             catch(error) { notify(error.message,'error'); }
         };
     }
+    let initStage='创建界面', building=false;
     function build() {
+        if(building)throw Error('工坊正在初始化');
+        building=true;
+        try { assemble(); }
+        catch {
+            const message='AVS R3 初始化失败（'+initStage+'），请重新打开工坊。';
+            console.warn(message);
+            try { api.dispose(); } finally {
+                dialog?.remove();entry?.remove();
+                if(host[slot]===api)delete host[slot];
+                if(host[legacy]===api)delete host[legacy];
+                // Fresh controllers, with no recursive warm-up or task retry.
+                installStudio(host,owner,kind,css,false);
+            }
+            throw Error(message);
+        } finally { building=false; }
+    }
+    function assemble() {
         dialog = document.createElement('dialog');
         dialog.id = id;
         // Replacing a primary button with progress controls must not turn
@@ -4192,7 +4293,9 @@ export function installStudio(host, owner, kind, css) {
         },true);
         dialog.setAttribute('aria-label','AVS 视觉工坊');
         dialog.innerHTML = workshopPanel(SAMPLERS);
+        for(const n of dialog.querySelectorAll('[data-field]'))if(!fields.has(n.dataset.field))fields.set(n.dataset.field,n);
         document.body.append(dialog);
+        initStage='加载设置与连接';
         sharedTheme.mount(field('themeSettings'));
         navigation=dialog.avsJourney=setupNavigation({host,dialog,field,scope:()=>{
             const ctx=context(),scope=archiveScope(ctx);
@@ -4311,9 +4414,48 @@ export function installStudio(host, owner, kind, css) {
         populateDrawPresets();
         populateStyles();
         setDraft({base:'',negative:'',characters:[]});
-        for (const button of dialog.querySelectorAll('[data-tab],[data-jump]')) {
+        // Only work with the workshop's own, static navigation buttons.
+        initStage='绑定导航';
+        const tabs=new Set(dialog.querySelectorAll('nav button[data-avs-tab]'));
+        const tabOf=e=>{const b=e.target.closest?.('button[data-avs-tab]');return tabs.has(b)&&!b.disabled?b:null;};
+        let touch, pending, replay;
+        const targetPage=b=>b.dataset.avsGroup==='create'?lastCreationPage:b.dataset.avsTab;
+        function switchTab(b){
+            const page=targetPage(b);
+            if(dialog.open && page && Object.hasOwn(STUDIO_PAGES,page))go(page);
+        }
+        function cancelTap(){
+            touch=null;host.clearTimeout(pending);replay=null;
+        }
+        dialog.addEventListener('close',cancelTap);
+        dialog.addEventListener('pointerdown',e=>{
+            cancelTap();
+            const b=tabOf(e);
+            if(b&&e.isPrimary&&e.pointerType==='touch')touch={b,id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp};
+        },true);
+        dialog.addEventListener('pointercancel',cancelTap,true);
+        dialog.addEventListener('pointerup',e=>{
+            const down=touch;touch=null;
+            if(!down||down.id!==e.pointerId||down.b!==tabOf(e)||e.timeStamp-down.t>650||
+                Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)return;
+            const b=down.b,from=activePage;
+            pending=host.setTimeout(()=>{
+                if(disposed||!dialog.open||activePage!==from||!b.getClientRects().length)return;
+                replay={b,until:host.performance.now()+450};
+                switchTab(b);
+            },90);
+        },true);
+        dialog.addEventListener('click',e=>{
+            const b=tabOf(e);if(!b)return;
+            e.preventDefault();e.stopPropagation();
+            host.clearTimeout(pending);
+            if(e.detail&&replay?.b===b&&host.performance.now()<replay.until){replay=null;return;}
+            switchTab(b);
+        },true);
+
+        for (const button of dialog.querySelectorAll('[data-jump]')) {
             button.onclick = () => {
-                go(button.dataset.group==='create'?lastCreationPage:button.dataset.tab || button.dataset.jump);
+                go(button.dataset.avsGroup==='create'?lastCreationPage:button.dataset.avsTab || button.dataset.jump);
                 if(button.dataset.reveal) {
                     const editor=dialog.querySelector('[data-panel="'+button.dataset.reveal+'"]');
                     if(editor) {editor.open=true;editor.scrollIntoView?.({block:'start'});}
@@ -4706,7 +4848,7 @@ export function installStudio(host, owner, kind, css) {
             if (!event || !events.eventSource?.on) continue;
             const handler = () => {
                 if (name === 'CHAT_CHANGED') {
-                    navigation?.reset();sharedTheme.links.forget(dialog);
+                    autoEpoch++;navigation?.reset();sharedTheme.links.forget(dialog);
                     rememberComicInputs();manualOwner=undefined;manualComicSource=null;
                     field('comicManualInputs').replaceChildren();field('comicFocus').value='';
                     comicView.invalidate();
@@ -4732,7 +4874,9 @@ export function installStudio(host, owner, kind, css) {
             events.eventSource.on(event,handler);
             listeners.push(() => (events.eventSource.off ?? events.eventSource.removeListener)?.call(events.eventSource,event,handler));
         }
+        initStage='初始化工作区与队列';
         initializeWorkbench();
+        initStage='布局与首页';
         workspaceLayout.mount();
         preparationMounted=true;
         dialog.addEventListener('input',schedulePreparation);
@@ -4759,6 +4903,7 @@ export function installStudio(host, owner, kind, css) {
         go('draw');
     }
     function open(options) {
+        if(building)return {ok:false,error:'工坊正在初始化'};
         if (disposed) return {ok:false,error:'该工坊实例已关闭。'};
         try {
             context();
@@ -4767,7 +4912,7 @@ export function installStudio(host, owner, kind, css) {
                 syncDialogViewport();
                 navigation.entry(options?.openingPoster===true);
                 dialog.showModal();
-                void illustrationStore.render();
+                if(activePage==='tasks')void illustrationStore.render();
                 refresh();
                 if (!options?.openingPoster && activePage==='poster') void refreshPoster();
             }
@@ -4785,7 +4930,7 @@ export function installStudio(host, owner, kind, css) {
     }
     function openFromMenu() {
         const result = open();
-        if (!result.ok) feedback.notice(result.error,'error','AVS 视觉工坊');
+        if (!result.ok) (host[slot]?.academyNotice ?? feedback.notice)(result.error,'error','AVS 视觉工坊');
         return result;
     }
     function mount() {
@@ -4797,7 +4942,7 @@ export function installStudio(host, owner, kind, css) {
         entry.innerHTML = '<i class="fa-solid fa-palette" aria-hidden="true"></i><span>AVS 视觉工坊</span>';
         entry.onclick = openFromMenu; menu.append(entry);
     }
-    const api = {kind,owner,version,open,openFromMenu,activate:visible,
+    const api = {androidR3:true,kind,owner,version,open,openFromMenu,activate:visible,
         ...archiveTransport(host,owner,kind,()=>!disposed && host[slot]===api),
         async openCharacterPoster(characterId,origin){
             if(!characterId||job)return {ok:false,error:job?'请等待当前任务结束。':'缺少人物编号。'};
@@ -4840,10 +4985,14 @@ export function installStudio(host, owner, kind, css) {
     if(!document.body){document.addEventListener('DOMContentLoaded',initializeInlineTools,{once:true});listeners.push(()=>document.removeEventListener('DOMContentLoaded',initializeInlineTools));}
     try { chatArt.attach(); } catch { /* The gallery can still be used before the host formatter is available. */ }
     mount();
-    try {if (settings().automaticDrawing?.prepare && !dialog) build();} catch { /* The normal open action reports initialization errors. */ }
+
     if (!entry) {
         observer = new MutationObserver(() => { mount(); if (entry) observer.disconnect(); });
         observer.observe(document.documentElement,{subtree:true,childList:true});
     }
-    return api;
+    if(warm){
+        try {if(settings().automaticDrawing?.prepare && !dialog) build();}
+        catch { console.warn('AVS R3 自动绘图未预加载，请手动打开一次工坊。'); }
+    }
+    return host[slot];
 }

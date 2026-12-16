@@ -1006,14 +1006,8 @@ dialog.avs-q-modal :is(.q-actions,.t-actions) {
 }
 
 /* R1.6.0: one paper surface, compact type and offline fonts. Archive surfaces stay unchanged. */
-@font-face {
-    font-family: "AVS UI Sans"; font-style: normal; font-weight: 400 599; font-display: swap;
-    src: url("../assets/fonts/avs-ui-sans-regular.woff2") format("woff2");
-}
-@font-face {
-    font-family: "AVS UI Sans"; font-style: normal; font-weight: 600 900; font-display: swap;
-    src: url("../assets/fonts/avs-ui-sans-bold.woff2") format("woff2");
-}
+
+
 :is(#avs-illustration-studio,.avs-studio-feedback) {
     --academy-font: "AVS UI Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --academy-ink: #24415d; --academy-muted: #63798e;
@@ -1083,8 +1077,8 @@ dialog.avs-q-modal :is(.q-actions,.t-actions) {
 }
 #avs-illustration-studio .studio-subnav svg {width:14px;height:14px;}
 #avs-illustration-studio .studio-subnav button[aria-pressed=true] {color:#1776ad;background:#e9f5fc;border:0;box-shadow:none;font-weight:700;}
-#avs-illustration-studio .studio-subnav button[data-tab=comic][aria-pressed=true] {color:#715bb8;background:#f0ecfb;}
-#avs-illustration-studio .studio-subnav button[data-tab=poster][aria-pressed=true] {color:#a94f7c;background:#fff0f7;}
+#avs-illustration-studio .studio-subnav button[data-avs-tab=comic][aria-pressed=true] {color:#715bb8;background:#f0ecfb;}
+#avs-illustration-studio .studio-subnav button[data-avs-tab=poster][aria-pressed=true] {color:#a94f7c;background:#fff0f7;}
 #avs-illustration-studio .studio-scroll {background:#fff;padding:14px var(--studio-page-padding) 20px;scrollbar-width:thin;scrollbar-color:#c3d9e8 transparent;scrollbar-gutter:auto;}
 #avs-illustration-studio section[data-page] {gap:14px;animation:avs-studio-enter .16s ease-out both;}
 #avs-illustration-studio .studio-page-head {gap:3px;padding:0 0 2px;}
@@ -1201,8 +1195,8 @@ dialog.avs-q-modal :is(.q-actions,.t-actions) {
 #avs-illustration-studio .studio-nav button[aria-pressed=true] {background:#edf7ff;box-shadow:inset 0 -2px 0 #41b1e7;}
 #avs-illustration-studio .studio-subnav button {border:0;background:transparent;padding:4px 2px;min-height:35px;}
 #avs-illustration-studio .studio-subnav button[aria-pressed=true] {background:#e9f5fc;}
-#avs-illustration-studio .studio-subnav button[data-tab=comic][aria-pressed=true] {background:#f0ecfb;}
-#avs-illustration-studio .studio-subnav button[data-tab=poster][aria-pressed=true] {background:#fff0f7;}
+#avs-illustration-studio .studio-subnav button[data-avs-tab=comic][aria-pressed=true] {background:#f0ecfb;}
+#avs-illustration-studio .studio-subnav button[data-avs-tab=poster][aria-pressed=true] {background:#fff0f7;}
 #avs-illustration-studio .studio-close {padding:0;border:0;background:transparent;}
 #avs-illustration-studio :is(input,select,textarea):not([type=hidden]) {font-size:13px;}
 #avs-illustration-studio :is([data-field=artistPositive],[data-field=naiExtraJson],[data-field=comfyParameterJSON]) {font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;}
@@ -1741,7 +1735,7 @@ html[data-avs-theme=night] :is(#avs-illustration-studio,.studio-prompt-review,.a
  padding:9px 10px!important;border:1px solid var(--a-stroke)!important;background-color:var(--a-input)!important;color:var(--a-text)!important;font:400 14px/1.55 var(--academy-font)!important;box-shadow:none!important
 }
 #avs-illustration-studio :is(textarea,input)::placeholder{color:var(--a-sub)!important;opacity:.9!important}
-#avs-illustration-studio :is(button:not([data-tab],.studio-image-button,.studio-reference-entry),.studio-file,a:not(.studio-image-button,.avs-raw-link)),.studio-prompt-review :is(footer,header) button{
+#avs-illustration-studio :is(button:not([data-avs-tab],.studio-image-button,.studio-reference-entry),.studio-file,a:not(.studio-image-button,.avs-raw-link)),.studio-prompt-review :is(footer,header) button{
  min-height:44px!important;min-width:min(44px,100%)!important;height:auto!important;border-radius:11px!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.45!important;font-size:13px!important
 }
 #avs-illustration-studio :is(.studio-actions,.avs-comic-row,.studio-grid,.avs-batch-actions,.studio-action-dock,.avs-portrait-options){gap:8px!important}
@@ -1945,3 +1939,17 @@ html:has(:is(#avs-illustration-studio[open],#avs-mascot-v4-root .dialog[open],#a
 #avs-illustration-studio .avs-trial ul {padding-inline-start:1.3em;margin:6px 0;}
 #avs-illustration-studio .avs-trial li {list-style:disc;margin:3px 0;}
 #avs-illustration-studio .avs-trial p {white-space:pre-wrap;}
+@layer avsSchool9,avsWindow8;
+@layer avsSchool9{
+:is(#avs-mascot-v4-root,#avs-v4-api-modal,#avs-v4-range-scan-modal,#avs-v4-choice-picker,#avs-reply-reading-view,dialog.avs-q-modal,#avs-illustration-studio,.studio-library-window,.studio-prompt-review,.avs-academy-confirm,.avs-art-viewer) :is(button,input,section,summary,header,details,nav,footer,.body,.studio-scroll,.dialog,.pet),#avs-illustration-studio,#avs-mascot-v4-root .pet img{animation:none!important;transition:none!important;backdrop-filter:none!important;box-shadow:none!important;touch-action:manipulation}
+:is(dialog[id^="avs-"],dialog[class*="avs-"],dialog.studio-library-window,dialog.studio-prompt-review)::backdrop,#avs-mascot-v4-root dialog::backdrop{background:#15263966!important;backdrop-filter:none!important;animation:none!important}
+[data-av-bar] [data-av-nav] svg{width:21px;height:21px}
+#avs-illustration-studio > nav{isolation:isolate;position:relative;z-index:3;flex:none}
+#avs-illustration-studio > nav button{pointer-events:auto!important;touch-action:manipulation;min-width:0!important;min-height:40px!important;padding-inline:2px!important}
+#avs-illustration-studio > nav button *{pointer-events:none!important}
+#avs-illustration-studio > nav button[aria-pressed=true]{background:#d8ecff!important;color:#005390!important}
+#avs-illustration-studio [hidden]{display:none!important}
+#avs-illustration-studio .studio-scroll{min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain}
+#avs-illustration-studio .studio-brand-header{min-height:48px!important;padding:4px 10px!important}
+#avs-illustration-studio .avs-emblem,#avs-illustration-studio .avs-release{display:none!important}
+}

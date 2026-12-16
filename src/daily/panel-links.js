@@ -15,36 +15,7 @@ export function installPanelLinks(host,reduced) {
         btn.dataset.avNav=role;btn.setAttribute('aria-label',label);btn.title=label;
         btn.innerHTML=glyph(role==='back'?'M15.6 4.8 8.4 12l7.2 7.2':'M5.5 5.5l13 13m0-13-13 13');
     }
-    function point(e){
-        if(!e.target?.closest?.(selector+',#avs-mascot-v4-root .pet,#avs-illustration-studio-open,.avs-floor-actions,.avs-inline-popup'))return;
-        if(e.target.closest('[data-av-nav]'))return;
-        const origin=e.target.closest('button,summary,[role=button]')||e.target,b=origin.getBoundingClientRect();
-        pointer={x:e.detail&&e.clientX?e.clientX:b.x+b.width/2,y:e.detail&&e.clientY?e.clientY:b.y+b.height/2,time:host.performance.now()};
-    }
-    function origin(node){
-        const recent=pointer&&host.performance.now()-pointer.time<800;
-        const b=node.getBoundingClientRect(),clamp=n=>Math.max(0,Math.min(100,n))+'%';
-        node.style.setProperty('--avs-from-x',recent?clamp((pointer.x-b.x)*100/Math.max(b.width,1)):'50%');
-        node.style.setProperty('--avs-from-y',recent?clamp((pointer.y-b.y)*100/Math.max(b.height,1)):'20%');
-    }
-    const moving=new WeakMap();
-    function motion(node,reverse=false){
-        if(!node?.isConnected)return;
-        const prior=moving.get(node);if(prior)prior.cancel();
-        if(reduced()||!node.animate)return;
-        origin(node);
-        const x=(parseFloat(node.style.getPropertyValue('--avs-from-x'))-50)*.21;
-        const y=(parseFloat(node.style.getPropertyValue('--avs-from-y'))-50)*.25;
-        const pivot=reverse?'12% 15%':'var(--avs-from-x) var(--avs-from-y)';
-        // Never scale a 44px hit target while changing tabs. Let the page enter
-        // from the press position, and reserve zoom for opening a window.
-        const anim=node.animate([
-            {opacity:reverse?.45:.25,transform:reverse?'translateX(-13px)':'translate('+x+'px,'+y+'px)',transformOrigin:pivot},
-            {opacity:1,transform:'none',transformOrigin:pivot}],
-            {duration:reverse?215:292,easing:'cubic-bezier(.19,.87,.28,1)',fill:'none'});
-        moving.set(node,anim);
-        anim.onfinish=anim.oncancel=()=>{if(moving.get(node)===anim)moving.delete(node)};
-    }
+    function motion(){}
     function remember(panel,restore){if(panel&&typeof restore==='function')parents.set(panel,restore)}
     function exit(panel,close,goBack) {
         if(disposed||!panel?.isConnected||close?.disabled||close?.getAttribute('aria-disabled')==='true')return;
@@ -67,7 +38,6 @@ export function installPanelLinks(host,reduced) {
         if(!panel.isConnected||panel.matches('dialog:not([open])'))return;
         const primary=panel.id==='avs-illustration-studio'||panel.matches('#avs-mascot-v4-root .dialog');
         if(!shown.has(panel)){
-            origin(panel.querySelector(':scope>section[role=dialog]')||panel);
             shown.add(panel);
         }
         if(controls.get(panel)?.bar.isConnected)return;
@@ -133,7 +103,8 @@ export function installPanelLinks(host,reduced) {
     // Listen only for AVS dialog edges. Child additions inside a host chat
     // never trigger a full scan of the chat or change the host's controls.
     function inspect(n){
-        if(n.nodeType!==1)return;
+        if(n.nodeType!==1 || n.closest('#chat') && !n.matches(selector))return;
+        if(n.parentElement?.closest('#avs-illustration-studio') && !n.matches(selector) && !n.querySelector('dialog'))return;
         if(n.matches(selector))wire(n);
         if(n.childElementCount)for(const p of n.querySelectorAll(selector))wire(p);
         const parent=n.parentElement?.closest(selector);
@@ -148,9 +119,7 @@ export function installPanelLinks(host,reduced) {
         }
     });
     observer.observe(doc.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
-    doc.addEventListener('click',point,true);
-    doc.addEventListener('pointerup',point,true);
     for(const n of doc.querySelectorAll(selector))wire(n);
     return {remember,exit,wire,motion,forget:panel=>parents.delete(panel),
-        destroy(){disposed=true;observer.disconnect();doc.removeEventListener('click',point,true);doc.removeEventListener('pointerup',point,true);}};
+        destroy(){disposed=true;observer.disconnect();}};
 }

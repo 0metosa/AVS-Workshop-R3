@@ -110,9 +110,9 @@ function artistPanelMarkup() {
 
 export function workshopPanel(samplers) {
     const tabButtons = Object.entries(STUDIO_GROUPS).map(([key,{label,entry}]) =>
-        `<button type="button" data-tab="${entry}" data-group="${key}" aria-pressed="false" data-av-tone="${({create:1,styles:2,gallery:3,settings:4})[key]}"><span class="av-liquid" aria-hidden="true">${studioIcon(key)}</span><span>${label}</span></button>`).join('');
+        `<button type="button" data-avs-tab="${entry}" data-avs-group="${key}" aria-pressed="false" data-av-tone="${({create:1,styles:2,gallery:3,settings:4})[key]}"><span class="av-liquid" aria-hidden="true">${studioIcon(key)}</span><span>${label}</span></button>`).join('');
     const creationButtons = Object.entries({draw:'插画',comic:'漫画',poster:'海报',prompts:'提示词',tasks:'任务'}).map(([key,label])=>
-        `<button type="button" data-tab="${key}" data-subtab="true" aria-pressed="false">${studioIcon(key)}<span>${label}</span></button>`).join('');
+        `<button type="button" data-avs-tab="${key}" data-subtab="true" aria-pressed="false">${studioIcon(key)}<span>${label}</span></button>`).join('');
     const sizes = Object.entries(CANVASES).map(([key,label]) =>
         `<option value="${key}">${label} · ${key.replace('x',' × ')}</option>`).join('');
     const samplerOptions = Object.entries(samplers).map(([key,label]) => `<option value="${key}">${label}</option>`).join('');

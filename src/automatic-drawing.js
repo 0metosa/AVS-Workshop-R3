@@ -45,7 +45,7 @@ export function createAutomaticDrawing({host=globalThis,context,settings,onPrepa
             const result=await onPrepare(structuredClone(target.source),local.signal);
             local.signal.throwIfAborted();
             if (!await waitForIdle(target,local.signal)) return;
-            if (options().generate===true) await onGenerate(result,structuredClone(target.source),local.signal);
+            if (result && options().generate===true) await onGenerate(result,structuredClone(target.source),local.signal);
         } catch(error) {
             if (!local.signal.aborted && !disposed) onError(error);
         } finally {
@@ -77,6 +77,8 @@ export function createAutomaticDrawing({host=globalThis,context,settings,onPrepa
         const type=String(meta.type || 'normal').toLowerCase();
         if (!enabled() || !ALLOWED_GENERATIONS.has(type) || meta.quiet || meta.impersonate) return;
         cancelWork();
+        const policy=options();
+        if(['all','smart'].includes(policy.mode)&&((type==='swipe'&&!policy.swipe)||(type==='regenerate'&&!policy.regen)))return;
         const now=current();if (!now?.scope) return;
         pending={id:++serial,scope:now.scope,before:stamp(now.source),source:structuredClone(now.source),stamp:stamp(now.source),changedAt:Date.now()};
     }

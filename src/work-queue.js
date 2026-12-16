@@ -174,7 +174,7 @@ export function createWorkQueue({execute,onChange=()=>{},persist=()=>{},initial=
             checkpointData:portableWorkSnapshot(row.checkpointData)});
     }
     setConcurrency(concurrency);
-    return {enqueue,start,retry:start,cancel,remove,list,state,setConcurrency,markSaved,
+    return {isPaused:()=>paused,enqueue,start,retry:start,cancel,remove,list,state,setConcurrency,markSaved,
         startHeld(options) {for (const task of tasks.filter(row=>row.state==='held')) start(task.id,options);},
         pause(){paused=true;emit();},resume(){paused=false;emit();pump();},
         subscribe(listener){listeners.add(listener);listener(state());return()=>listeners.delete(listener);},

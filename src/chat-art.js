@@ -462,6 +462,29 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             status('已插入第 '+target.index+' 楼。');
         });
     }
-    return {attach,bind,open,close(){if (modal()?.open) modal().close();},
+    async function appendAutomatic(image,valid){
+        if(operating||modal()?.open||!valid())throw Error('聊天已变化或正在编辑插图。');
+        attach();
+        const ctx=context(),index=image.floor,message=ctx.chat[index];
+        if(!isStory(message)||message.is_user||uncertainTargets.has(message))throw Error('原楼层无法安全保存。');
+        const dest={scope:archiveScope(ctx),index,message,raw:message.mes,display:message.extra?.display_text,swipe:message.swipe_id??0};
+        let parts;
+        capture={index,html:''};
+        try{
+            ctx.messageFormatting(dest.display??dest.raw,message.name,false,false,index,{},false);
+            parts=storyBlocks(capture.html,document,ctx,message);
+        }finally{capture=undefined;}
+        const b=parts.findLastIndex(p=>p.text?.trim());
+        if(b<0||!valid()||message.mes!==dest.raw)throw Error('没有稳定的插图位置。');
+        if(readChatArt(message).some(e=>e.asset===image.asset))return;
+        const anchor=makeChatArtAnchor(parts,b,parts[b].text.length);
+        const id=uniqueId(),path=await uploadChatArt(host,ctx,image.blob,id);
+        if(!valid()||operating||modal()?.open)throw Error('上传后聊天或设置发生变化。');
+        const entry={id,asset:image.asset,path,label:image.label,anchor,swipe:dest.swipe};
+        try{await persistChatArt(context,dest,rows=>[...rows,entry],createChatArtSaveVerifier(host,ctx,dest),host);}
+        catch(e){if(e.chatArtSaveUncertain)uncertainTargets.set(message,dest);throw e;}
+        await onInserted?.(image,entry,dest);
+    }
+    return {attach,bind,open,appendAutomatic,close(){if (modal()?.open) modal().close();},
         dispose(){if (registration) registration.apply=undefined;}};
 }

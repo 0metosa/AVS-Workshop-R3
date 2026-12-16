@@ -21,7 +21,7 @@ export function setupNavigation({host,dialog,field,scope}){
         if(currentKey!==key){trail.length=0;restoring=null;currentKey=key;}
         if(inBack||primed)return;
         if(secondary(from)&&valid()&&to===visit.page) {
-            const at=trail.findLastIndex(item=>item.page===to);
+            let at=trail.length-1;while(at>=0&&trail[at].page!==to)--at;
             if(at!==-1){restoring=trail[at];trail.length=at;return;}
         }
         trail.push({page:from,scroll:view.scrollTop});
@@ -91,13 +91,7 @@ export function setupNavigation({host,dialog,field,scope}){
             return;
         }
         if(!secondary(from)&&dialog.open){
-            const top=view.getBoundingClientRect().top;
-            const elements=Array.from(view.querySelectorAll('section[data-page]:not([hidden]) :is(input,textarea,button,select,summary)[data-field]'));
-            const node=elements.find(el=>{
-                const b=el.getBoundingClientRect();
-                return b.height>0&&b.bottom>top+8&&b.top<top+view.clientHeight;
-            });
-            visit={page:from,scope:scope(),scroll:view.scrollTop,node,offset:node?node.getBoundingClientRect().top-top:0};
+            visit={page:from,scope:scope(),scroll:view.scrollTop};
         }
     }
     function back(fallback){return valid()?visit.page:fallback;}
@@ -115,8 +109,7 @@ export function setupNavigation({host,dialog,field,scope}){
         const position=()=>{
             if(!check())return;
             // When the setup warning disappears keep the same control under the user's eye.
-            const b=place.node?.isConnected?place.node.getBoundingClientRect():null;
-            const desired=place.scroll>8&&b?.height ?view.scrollTop+b.top-view.getBoundingClientRect().top-place.offset:place.scroll;
+            const desired=place.scroll;
             view.scrollTop=Math.max(0,Math.min(desired,view.scrollHeight-view.clientHeight));
         };
         position();

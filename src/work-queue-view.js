@@ -12,8 +12,17 @@ export function workQueueMarkup() {
       <p class="studio-note" role="status" data-field="workStatus"></p>
       <div class="studio-stack" data-field="workRows"></div>
       <details class="studio-card studio-stack"><summary>新回复</summary>
-        <label class="studio-check"><input type="checkbox" data-field="workAutoPrepare">新回复后准备草稿</label>
-        <p class="studio-note">会调用提示词模型，可能计费。只处理开启后的新回复。草稿放入待画清单，确认前不会提交生图或上传画风原图。</p>
+        <label>新回复处理<select data-field="workAutoMode">
+<option value="off">关闭 · 手动绘图</option><option value="draft">仅准备草稿</option>
+<option value="smart">智能自动出图</option><option value="all">每次自动出图</option></select></label>
+<div data-field="liteOptions">
+<label>每次最多生成（1–4）<input data-field="liteCount" type="number" min="1" max="4"></label>
+<label>最小 AI 回复间隔（1 为连续）<input data-field="liteGap" type="number" min="1" max="50"></label>
+<label class="studio-check"><input type="checkbox" data-field="liteSwipe">切换候选并生成时也处理</label>
+<label class="studio-check"><input type="checkbox" data-field="liteRegen">重新生成时也处理</label>
+<label class="studio-check"><input type="checkbox" data-field="liteInsert">生成后自动插入原楼层末尾（上传至酒馆并保存聊天）</label>
+</div><p role="status" class="studio-note" data-field="liteStatus"></p>
+        <p class="studio-note">自动模式全局生效，使用当前生图连接和参考图，可能计费。智能模式另调用文本模型判断。草稿模式只写提示词。暂停队列可暂停自动处理。</p>
       </details>
     </details>`;
 }
@@ -61,7 +70,11 @@ export function createWorkQueueView({host,field,queue,capture,settings,saveSetti
     }
     function refreshAutomatic() {
         const value=automatic();
-        field('workAutoPrepare').checked=value.prepare===true;
+        const mode=value.prepare ? value.mode||'draft':'off';
+        field('workAutoMode').value=mode;
+        field('liteOptions').hidden=!['smart','all'].includes(mode);
+        field('liteCount').value=value.count||1;field('liteGap').value=value.gap||1;
+        for(const [name,key] of [['liteSwipe','swipe'],['liteRegen','regen'],['liteInsert','insert']])field(name).checked=value[key]===true;
     }
     async function addCurrent() {
         if (capturing || disposed) return;
@@ -85,10 +98,14 @@ export function createWorkQueueView({host,field,queue,capture,settings,saveSetti
             catch(error) {onError(error);}
         };
         field('workPause').onclick=()=>queue.state().paused?queue.resume():queue.pause();
-        field('workAutoPrepare').onchange=()=>{
-            const prepare=field('workAutoPrepare').checked;
-            settings().automaticDrawing={prepare};
+        for(const name of ['workAutoMode','liteCount','liteGap','liteSwipe','liteRegen','liteInsert'])field(name).onchange=async()=>{
+            const mode=field('workAutoMode').value;
+            const num=(id,max)=>Math.max(1,Math.min(max,Math.floor(Number(field(id).value)||1)));
+            const options={mode,prepare:mode!=='off',count:num('liteCount',4),gap:num('liteGap',50),swipe:field('liteSwipe').checked,regen:field('liteRegen').checked,insert:field('liteInsert').checked};
+            if(['smart','all'].includes(mode)&&!await confirm('将对所有聊天的新回复自动调用当前文本和绘图接口，发送相关正文及配置的参考图，每次最多 '+options.count+' 张，可能持续计费。'+(options.insert?'将自动上传图片并保存到原聊天。':'仅保存到图库。'),{title:'开启自动绘图',accept:'确认设置'})){refreshAutomatic();return;}
+            settings().automaticDrawing=options;
             saveSettings();refreshAutomatic();onAutomaticChange();
+            field('liteStatus').textContent=options.prepare?'等待下一条新回复':'自动处理已关闭';
         };
         refreshAutomatic();unsubscribed=queue.subscribe(render);
     }
