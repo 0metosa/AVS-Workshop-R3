@@ -240,15 +240,27 @@ function waitComfyPoll(signal,ms) {
 }
 
 async function comfyConnectionProbe(base,key,signal,callback) {
-    const timed=AbortSignal.timeout(10000);
+    const timed=AbortSignal.timeout(30000);
+    let version;
     const combined=signal ? AbortSignal.any([signal,timed]) : timed;
     try {
         const data=await comfyJson(await comfyFetch(base,'/system_stats',key,combined),key);
         if (!comfyRecord(data.system) || !Array.isArray(data.devices)) throw Error('此地址没有返回有效的 ComfyUI 系统信息。');
-        const version=[data.system.comfyui_version,data.system.comfyui_frontend_version].find(value=>typeof value==='string') || '';
-        return await callback(version,combined);
+        version=[data.system.comfyui_version,data.system.comfyui_frontend_version].find(value=>typeof value==='string') || '';
+        combined.throwIfAborted();
     } catch(error) {
-        if (timed.aborted && !signal?.aborted) throw Error('连接 ComfyUI 超时。');
+        if (timed.aborted && !signal?.aborted) throw Error('读取系统信息超时（30 秒），请检查服务地址与网络。');
+        throw error;
+    }
+    const download=AbortSignal.timeout(120000);
+    const next=signal?AbortSignal.any([signal,download]):download;
+    try {
+        const result=await callback(version,next);
+        next.throwIfAborted();
+        return result;
+    }catch(error){
+        signal?.throwIfAborted();
+        if(download.aborted)throw Error('服务器已连接，但下载节点说明超时（120 秒）。');
         throw error;
     }
 }
@@ -264,12 +276,16 @@ async function readComfyObjectInfo(base,key,signal) {
 }
 
 // Read-only session information. Never persist the server catalog or submit a prompt.
-export function inspectComfyServer(base,key,signal) {
-    return comfyConnectionProbe(base,key,signal,async(version,combined)=>({version,objectInfo:await readComfyObjectInfo(base,key,combined)}));
+export function inspectComfyServer(base,key,signal,onConnected) {
+    return comfyConnectionProbe(base,key,signal,async(version,combined)=>{
+        onConnected?.(version);
+        return {version,objectInfo:await readComfyObjectInfo(base,key,combined)};
+    });
 }
 
-export function checkComfyWorkflow(base,key,workflow,signal) {
+export function checkComfyWorkflow(base,key,workflow,signal,onConnected) {
     return comfyConnectionProbe(base,key,signal,async(version,combined)=>{
+        onConnected?.(version);
         if(!comfyRecord(workflow?.graph) || !Object.keys(workflow.graph).length)throw Error('请先导入 ComfyUI 工作流。');
         const objectInfo=await readComfyObjectInfo(base,key,combined);
         const report=inspectComfyWorkflowSchema(objectInfo,workflow,{key});

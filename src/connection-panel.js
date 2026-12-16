@@ -129,6 +129,7 @@ export function connectionPanel(modelButtons) {
           <div class="studio-stack" data-field="comfyConnection" hidden>
             <label>ComfyUI 地址<input data-field="comfyBase" type="url" placeholder="http://192.168.1.20:8188" data-lock></label>
             <p class="studio-note">连接已经运行的自部署 ComfyUI。手机访问电脑时填电脑的局域网地址，127.0.0.1 指当前浏览器所在设备。服务需允许局域网访问及酒馆网页跨域读取。</p>
+            <button type="button" data-field="comfyQuickTest" data-lock>仅测试连接（不下载节点）</button>
             <button type="button" data-field="comfyTest" data-lock>检查连接与工作流</button>
             <details class="studio-card">
               <summary>认证（可选）</summary>

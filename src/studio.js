@@ -90,7 +90,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -891,14 +891,31 @@ export function installStudio(host, owner, kind, css, warm=true) {
             ...(workflow.importWarnings??[]),'请检查连接与工作流，确认服务器模型、节点与输入可用。'].join('\n');
         setStatus(workflow.positive?'已导入 '+Object.keys(workflow.graph).length+' 个节点。':'工作流已导入，请选择接收正面提示词的节点。');
     }
-    async function checkCurrentComfy(signal) {
+    async function checkCurrentComfy(signal,quick=false) {
         const base=text('comfyBase'),key=text('comfyKey'),workflow=settings().comfyWorkflow,scope=comfyServerScope();
         const isCurrent=()=>!disposed && dialog.open && scope===comfyServerScope() && workflow===settings().comfyWorkflow;
-        stage(workflow?'检查 ComfyUI 连接、节点与模型依赖':'读取 ComfyUI 服务与节点说明');
-        field('comfyCheckStatus').textContent='正在检查，尚未确认工作流可用。';
+        const start=Date.now();
+        const elapsed=()=>((Date.now()-start)/1000).toFixed(1)+' 秒';
+        const showVersion=version=>'服务器可达'+(version?' · '+version:'')+'（'+elapsed()+'）';
+        const onConnected=version=>{
+            if(!isCurrent())return;
+            stage('连接成功，下载节点说明');
+            field('comfyCheckStatus').textContent=showVersion(version)+'，正在下载节点说明（最长 120 秒）。';
+        };
+        stage('检查 ComfyUI 服务连接');
+        field('comfyCheckStatus').textContent='正在读取系统信息（最长 30 秒）。';
         let result;
         try {
-            result=workflow?await checkComfyWorkflow(base,key,workflow,signal):{...await inspectComfyServer(base,key,signal),issues:[],warnings:[]};
+            if(quick){
+                const version=await testComfyConnection(base,key,signal);
+                signal.throwIfAborted();
+                if(!isCurrent())return;
+                const msg=showVersion(version)+'，未下载节点或检查工作流。';
+                field('comfyCheckStatus').textContent=msg;
+                setStatus(msg,'success');
+                return;
+            }
+            result=workflow?await checkComfyWorkflow(base,key,workflow,signal,onConnected):{...await inspectComfyServer(base,key,signal,onConnected),issues:[],warnings:[]};
             signal.throwIfAborted();
         }catch(error) {
             if(!isCurrent())return;
@@ -4509,7 +4526,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const file=event.target.files[0]; event.target.value='';
             if(file)void run(signal=>importComfyFile(file,signal));
         };
-        action('comfyTest',()=>run(checkCurrentComfy));
+        action('comfyQuickTest',()=>run(signal=>checkCurrentComfy(signal,true)));
+        action('comfyTest',()=>run(signal=>checkCurrentComfy(signal)));
         action('comfyDelete',async()=>{
             const workflow=settings().comfyWorkflow;
             if (!workflow || !await feedback.confirm('删除已保存的工作流「'+workflow.name+'」？',{title:'删除工作流',accept:'删除',danger:true})) return;

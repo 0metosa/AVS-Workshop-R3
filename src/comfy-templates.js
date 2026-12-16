@@ -33,8 +33,8 @@ function endpoint(base,path) {
 }
 
 export async function loadComfySimpleCatalog(base,key='',signal,fetcher=globalThis.fetch) {
-    const timeout=AbortSignal.timeout(10000);
-    const combined=signal?AbortSignal.any([signal,timeout]):timeout;
+    let timeout=AbortSignal.timeout(30000);
+    let combined=signal?AbortSignal.any([signal,timeout]):timeout;
     const get=async path=>{
         const response=await fetcher(endpoint(base,path),{method:'GET',headers:key?{Authorization:'Bearer '+key}:{},
             credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:combined});
@@ -47,6 +47,9 @@ export async function loadComfySimpleCatalog(base,key='',signal,fetcher=globalTh
     try {
         const stats=await get('/system_stats');
         if (!record(stats.system) || !Array.isArray(stats.devices)) throw Error('此地址没有返回有效的 ComfyUI 系统信息。');
+        combined.throwIfAborted();
+        timeout=AbortSignal.timeout(120000);
+        combined=signal?AbortSignal.any([signal,timeout]):timeout;
         const metadata=await get('/object_info');
         combined.throwIfAborted();
         return comfySimpleCatalog(metadata,stats.system.comfyui_version || '');
