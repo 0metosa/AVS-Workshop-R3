@@ -90,7 +90,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.1';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -318,7 +318,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         confirm:feedback.confirm,prepare:prepareGroup,deliver:deliverGroup,openImage:openGroupImage,pictures,
         journal:illustrationStore,validSource:matches,stage,onModeChange:()=>workspaceLayout.refresh(),
         review:(entries,signal,valid)=>reviewRequests(entries,signal,'审阅分组插画',valid)});
-    const chatArt = createChatArtView({host,field,context,busy:()=>!!job,uniqueId,confirm:feedback.confirm,onInserted:markInsertedArt});
+    const chatArt = createChatArtView({host,field,context,busy:()=>!!job,uniqueId,confirm:feedback.confirm,notify,onInserted:markInsertedArt});
     const workTrace=createWorkTrace({document,field,context,pictures,choose:row=>{
         inspect(row);field('historyDetail').scrollIntoView({block:'start'});
     },busy:()=>historyManaging||!!job});

@@ -1,12 +1,12 @@
 {
-  "display_name": "AVS 视觉工坊 · Android R3.1 (NG.21)",
+  "display_name": "AVS 视觉工坊 · Android R3.1.1 (NG.21)",
   "loading_order": 40,
   "requires": [],
   "optional": [],
   "dependencies": [],
   "js": "studio-entry.js",
   "author": "AVS Project",
-  "version": "1.8.0-ng.21-r3.1",
+  "version": "1.8.0-ng.21-r3.1.1",
   "minimum_client_version": "1.19.0",
   "css": "src/style.css"
 }

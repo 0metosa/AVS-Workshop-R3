@@ -202,7 +202,22 @@ export function guardChatScroll(host) {
     return stop;
 }
 
-export async function persistChatArt(context,target,update,verifySaved,host) {
+// Some WebView transports ignore abort. Bound the caller's wait as well.
+async function boundedStep(label,ms,work) {
+    const controller=new AbortController();
+    let timer;
+    try {
+        const timeout=new Promise((_,reject)=>{
+            timer=setTimeout(()=>{
+                reject(Object.assign(Error(label+'超时（'+ms/1000+' 秒）。'),{artTimeout:true}));
+                controller.abort();
+            },ms);
+        });
+        return await Promise.race([work(controller.signal),timeout]);
+    } finally {clearTimeout(timer);}
+}
+
+export async function persistChatArt(context,target,update,verifySaved,host,progress=()=>{}) {
     const current=context();
     const {message,index,scope,swipe,raw,display}=target;
     if (archiveScope(current)!==scope || current.chat[index]!==message || message.mes!==raw ||
@@ -214,8 +229,25 @@ export async function persistChatArt(context,target,update,verifySaved,host) {
     message.extra={...old,[chatArtKey]:next};
     if (swipeInfo) swipeInfo.extra={...oldSwipe,[chatArtKey]:next};
     try {
-        await current.saveChat();
-        if (verifySaved) await verifySaved(next);
+        progress('正在保存第 '+index+' 楼到聊天…');
+        let delayed=false;
+        try {
+            await boundedStep('保存聊天',30000,()=>current.saveChat());
+        } catch(error) {
+            if(!error.artTimeout)throw error;
+            // saveChat has no cancellation contract. A late write may still commit.
+            delayed=true;
+            if(!verifySaved)throw Object.assign(error,{chatArtSaveUncertain:true});
+        }
+        if (verifySaved) {
+            progress((delayed?'酒馆保存未返回，':'')+'正在核对第 '+index+' 楼的存档…');
+            try {await boundedStep('核对聊天存档',16000,()=>verifySaved(next));}
+            catch(error){
+                if(delayed)throw Object.assign(Error('保存聊天超时，写入结果未确认。请稍后重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
+                if(error.artTimeout)throw Object.assign(Error(error.message+'请重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
+                throw error;
+            }
+        }
     }
     catch(error) {
         if (!error.chatArtSaveUncertain) {
@@ -227,39 +259,52 @@ export async function persistChatArt(context,target,update,verifySaved,host) {
     const latest=context();
     if (archiveScope(latest)===scope && latest.chat[index]===message &&
         message.mes===raw && (message.swipe_id ?? 0)===swipe) {
-        guardChatScroll(host);
-        latest.updateMessageBlock(index,message);
+        progress('已保存，正在刷新第 '+index+' 楼…');
+        try {
+            guardChatScroll(host);
+            await boundedStep('刷新楼层',8000,()=>latest.updateMessageBlock(index,message));
+        } catch {
+            return '聊天已保存，楼层刷新未完成，请重新打开聊天查看。';
+        }
     }
 }
 
-async function uploadChatArt(host,ctx,blob,id) {
+async function uploadChatArt(host,ctx,blob,id,progress=()=>{}) {
     const format=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'})[blob?.type];
     if (!format) throw Error('所选图片须为 PNG、JPEG 或 WebP。');
-    const image=await new Promise((resolve,reject)=>{
+    progress('正在读取图片…');
+    const image=await boundedStep('读取图片',10000,signal=>new Promise((resolve,reject)=>{
         const reader=new host.FileReader();
+        signal.addEventListener('abort',()=>reader.abort(),{once:true});
+        reader.onabort=()=>reject(Error('读取图片已取消。'));
         reader.onload=()=>resolve(String(reader.result).split(',')[1]);
         reader.onerror=()=>reject(Error('无法读取图库图片。'));
         reader.readAsDataURL(blob);
-    });
+    }));
     const filename='avs-'+id;
-    const response=await host.fetch('/api/images/upload',{
-        method:'POST',headers:ctx.getRequestHeaders(),credentials:'same-origin',redirect:'error',
-        body:JSON.stringify({image,format,ch_name:'AVS',filename})
+    progress('正在上传图片到酒馆…');
+    const {path}=await boundedStep('上传图片',30000,async signal=>{
+        const response=await host.fetch('/api/images/upload',{
+            method:'POST',headers:ctx.getRequestHeaders(),credentials:'same-origin',redirect:'error',signal,
+            body:JSON.stringify({image,format,ch_name:'AVS',filename})
+        });
+        if (!response.ok) throw Error('酒馆保存图片失败 · HTTP '+response.status);
+        return response.json();
     });
-    if (!response.ok) throw Error('酒馆保存图片失败 · HTTP '+response.status);
-    const {path}=await response.json();
     if (typeof path!=='string' || path.replace(/^\//,'')!=='user/images/AVS/'+filename+'.'+format) {
         throw Error('酒馆未返回有效的图片路径。');
     }
     return path;
 }
 
-export function createChatArtView({host,field,context,busy,uniqueId,confirm,onInserted}) {
+export function createChatArtView({host,field,context,busy,uniqueId,confirm,onInserted,notify=()=>{}}) {
     const {document,Option}=host;
     let capture, request, target, blocks=[], operating=false, registration, mustChoose=false;
     const uncertainTargets=new WeakMap();
     const modal=()=>field('chatArtDialog');
     const status=text=>{field('chatArtStatus').textContent=text;};
+    const progress=text=>status(text+' 可关闭窗口，后台继续。');
+    const protect=(image,entry,dest)=>boundedStep('标记图库图片',10000,()=>onInserted?.(image,entry,dest));
     const isStory=message=>!!message?.mes?.trim() && !message.is_system && !message.extra?.isSmallSys;
     const unconfirmed=()=>{
         const pending=target?.message && uncertainTargets.get(target.message);
@@ -271,8 +316,9 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (unconfirmed()) throw Error(uncertainNotice);
         const attempted=target;
         try {
-            await persistChatArt(context,attempted,update,createChatArtSaveVerifier(host,context(),attempted),host);
+            const warning=await persistChatArt(context,attempted,update,createChatArtSaveVerifier(host,context(),attempted),host,progress);
             uncertainTargets.delete(attempted.message);
+            return warning;
         } catch(error) {
             if (error.chatArtSaveUncertain) uncertainTargets.set(attempted.message,attempted);
             throw error;
@@ -359,8 +405,8 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             button.textContent='移除';
             button.onclick=()=>void perform(async ()=>{
                 if (!await confirm('从正文移除这张配图？',{title:'移除正文配图',accept:'移除',danger:true})) return;
-                await saveEntries(entries=>entries.filter(item=>item.id!==entry.id));
-                status('已从正文移除。');
+                const warning=await saveEntries(entries=>entries.filter(item=>item.id!==entry.id));
+                status(warning||'已从正文移除。');
             });
             const move=document.createElement('button');move.type='button';move.disabled=button.disabled;
             move.textContent='移动到所选位置';
@@ -370,12 +416,12 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
                 if(!text)throw Error('请选择有效正文。');
                 const mode=field('chatArtPosition').value;
                 const anchor=makeChatArtAnchor(blocks,index,mode==='before'?0:mode==='after'?text.length:chatArtCaret(text,field('chatArtText').selectionEnd));
-                await saveEntries(rows=>{
+                const warning=await saveEntries(rows=>{
                     const original=rows.find(r=>r.id===entry.id);
                     if(!original||original.path!==entry.path||original.asset!==entry.asset)throw Error('原配图已变化，请重新打开。');
                     return rows.map(r=>r===original?{...r,anchor,swipe:target.swipe}:r);
                 });
-                status('已移动配图，沿用原图。');
+                status(warning||'已移动配图，沿用原图。');
             });
             row.append(label,move,button);
             return row;
@@ -386,15 +432,17 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (operating || busy()) return;
         operating=true;
         field('chatArtInsert').disabled=true;
-        for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition','chatArtBack']) field(name).disabled=true;
-        refreshAttached();
-        try {await action();}
-        catch(error) {status(error.message);}
+        for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=true;
+        let failed=false;
+        try {refreshAttached();await action();}
+        catch(error) {failed=true;status(error.message);}
         finally {
             operating=false;
-            for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition','chatArtBack']) field(name).disabled=false;
+            for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=false;
             field('chatArtInsert').disabled=!blocks[Number(field('chatArtBlock').value)]?.text || !!unconfirmed();
             refreshAttached();
+            if(!modal().open&&archiveScope(context())===target?.scope&&field('chatArtStatus').textContent)
+                notify(field('chatArtStatus').textContent,failed?'warning':'info');
         }
     }
     function validateTarget() {
@@ -406,7 +454,8 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         return ctx;
     }
     function open(image) {
-        if (busy() || operating || modal().open) return;
+        if (operating) {notify('上一项正文配图仍在处理中，请等待完成。','info');return;}
+        if (busy() || modal().open) return;
         attach();
         const ctx=context(), scope=archiveScope(ctx);
         if (!scope) throw Error('请先打开目标聊天。');
@@ -423,7 +472,6 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
     }
     function bind() {
         field('chatArtBack').onclick=()=>modal().close();
-        modal().addEventListener('cancel',event=>{if (operating) event.preventDefault();});
         field('chatArtFloor').onchange=()=>{
             try {
                 if (archiveScope(context())!==request.scope) throw Error('聊天已切换，请重新打开插入窗口。');
@@ -448,18 +496,20 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             const existing=readChatArt(target.message);
             if (existing.some(entry=>entry.asset===request.asset && entry.anchor?.text===text &&
                 entry.anchor?.block===block && entry.anchor?.offset===offset)) throw Error('这张图已插入所选位置。');
-            status('保存图片并写入聊天…');
-            const id=uniqueId(), blob=await request.load();
+            progress('正在从图库取图…');
+            const id=uniqueId(), blob=await boundedStep('从图库取图',10000,()=>request.load());
             validateTarget();
-            const path=await uploadChatArt(host,ctx,blob,id);
+            const path=await uploadChatArt(host,ctx,blob,id,progress);
+            validateTarget();
             const entry={id,asset:request.asset,path,label:request.label,anchor,swipe:target.swipe};
-            await saveEntries(entries=>[...entries,entry]);
-            try { await onInserted?.(request,entry,target); }
+            const warning=await saveEntries(entries=>[...entries,entry]);
+            progress('已写入聊天，正在标记图库图片…');
+            try { await protect(request,entry,target); }
             catch(error) {
                 status('已插入第 '+target.index+' 楼，但图库保护标记未能保存：'+error.message);
                 return;
             }
-            status('已插入第 '+target.index+' 楼。');
+            status(warning||'已插入第 '+target.index+' 楼。');
         });
     }
     async function appendAutomatic(image,valid){
@@ -483,7 +533,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         const entry={id,asset:image.asset,path,label:image.label,anchor,swipe:dest.swipe};
         try{await persistChatArt(context,dest,rows=>[...rows,entry],createChatArtSaveVerifier(host,ctx,dest),host);}
         catch(e){if(e.chatArtSaveUncertain)uncertainTargets.set(message,dest);throw e;}
-        await onInserted?.(image,entry,dest);
+        await protect(image,entry,dest);
     }
     return {attach,bind,open,appendAutomatic,close(){if (modal()?.open) modal().close();},
         dispose(){if (registration) registration.apply=undefined;}};
