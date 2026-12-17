@@ -1,8 +1,8 @@
 import {archiveScope} from './identity.js';
 
 // TauriTavern stores these references in the chat header. Never put image bytes there.
-const namespace='avsInlineArtV1';
-const records=ctx=>ctx.chatMetadata?.extensions?.[namespace];
+const legacyNamespace='avsInlineArtV1';
+const records=ctx=>ctx.chatMetadata?.extensions?.[legacyNamespace];
 // JSON object order may change after native serialization.
 function same(a,b){
     if(a===b)return true;
@@ -14,11 +14,29 @@ function keyFor(message,index){
     return JSON.stringify([index,message.swipe_id??0,message.send_date??null,message.name??'',!!message.is_user]);
 }
 
+// One native extension slot per reply. A change to an older floor must never
+// replace the index of the entire chat. Keep the full key to reject collisions.
+const saving=new WeakSet();
+function slotFor(key){
+    let a=2166136261,b=5381;
+    for(let i=0;i<key.length;i++){
+        const c=key.charCodeAt(i);
+        a=Math.imul(a^c,16777619);
+        b=Math.imul(b,33)^c;
+    }
+    return 'avsInlineArtV2_'+(a>>>0).toString(16)+'_'+(b>>>0).toString(16);
+}
+
+export function hasArtIndex(ctx){
+    return Object.keys(ctx.chatMetadata?.extensions??{}).some(k=>k===legacyNamespace||k.startsWith('avsInlineArtV2_'));
+}
+
 export function artEntries(ctx,index){
     const message=ctx.chat?.[index];
     if(!message)return [];
-    const data=records(ctx);
-    const rows=data?.[keyFor(message,index)]??message.extra?.avsInlineArt;
+    const key=keyFor(message,index);
+    const saved=ctx.chatMetadata?.extensions?.[slotFor(key)];
+    const rows=saved?.key===key?saved.entries:records(ctx)?.[key]??message.extra?.avsInlineArt;
     return Array.isArray(rows)?rows.filter(entry=>entry&&typeof entry.id==='string'):[];
 }
 
@@ -37,40 +55,45 @@ export function artMetadata(host,ctx){
 export async function saveArtMetadata(context,target,meta,update,step,progress){
     const {message,index,scope,swipe,raw,display}=target;
     const ctx=context(),header=ctx.chatMetadata;
-    const previous=records(ctx)??{};
-    const key=keyFor(message,index);
-    const stored=await step('读取配图索引',12000,()=>meta.get());
-    const disk=stored?.extensions?.[namespace]??{};
-    if(!stored||typeof stored!=='object'||Array.isArray(stored)||typeof disk!=='object'||Array.isArray(disk)||!same(disk,previous))
-        throw Error('当前配图索引与存档不一致，请重新加载聊天后再试。');
-    const active=context();
-    if(archiveScope(active)!==scope||active.chat[index]!==message||message.mes!==raw||
-        (message.swipe_id??0)!==swipe||message.extra?.display_text!==display||keyFor(message,index)!==key||
-        active.chatMetadata!==header||!same(records(active)??{},disk))
-        throw Error('楼层、回复或配图记录已变更，请重新定位。');
-    const next=update(artEntries(active,index));
-    const value={...previous,[key]:next};
+    if(archiveScope(ctx)!==scope||ctx.chat[index]!==message||message.mes!==raw||
+        (message.swipe_id??0)!==swipe||message.extra?.display_text!==display)
+        throw Error('楼层或回复版本已变更，请重新定位。');
+    if(saving.has(header))throw Error('当前聊天仍在保存配图，请稍后重试。');
+    const key=keyFor(message,index),namespace=slotFor(key);
     const extensions=header.extensions??={};
     if(typeof extensions!=='object'||Array.isArray(extensions))throw Error('聊天扩展数据格式不正确，已停止插入。');
     const before=extensions[namespace];
-    extensions[namespace]=value;
+    if(before!==undefined&&(before?.key!==key||!Array.isArray(before.entries)))
+        throw Error('当前楼层配图索引异常，已停止写入。');
+    const value={key,entries:update(artEntries(ctx,index))};
+    saving.add(header);
     try{
-        await step('写入配图索引',30000,()=>meta.setExtension({namespace,value}));
-    }catch(error){
-        if(!error.artTimeout){
-            if(extensions[namespace]===value){
-                if(before===undefined)delete extensions[namespace];
-                else extensions[namespace]=before;
+        // Mirror into live metadata so a later host chat save retains this slot.
+        extensions[namespace]=value;
+        try{
+            const result=await step('写入本楼配图',30000,()=>meta.setExtension({namespace,value}));
+            if(result===false||result?.success===false)throw Error('酒馆拒绝保存配图。');
+        }catch(error){
+            if(!error.artTimeout){
+                if(extensions[namespace]===value){
+                    if(before===undefined)delete extensions[namespace];
+                    else extensions[namespace]=before;
+                }
+                throw error;
             }
-            throw error;
+            // A timed-out native commit may finish late. Never submit it twice.
+            progress('写入未返回，正在核对第 '+index+' 楼存档…',4);
+            try{
+                const saved=await step('核对配图索引',15000,()=>meta.get());
+                if(!same(saved?.extensions?.[namespace],value))throw Error('存档尚未匹配。');
+            }catch(reason){
+                throw Object.assign(Error('写入结果未确认，请重新加载聊天核对，勿重复插入。'+reason.message),{chatArtSaveUncertain:true});
+            }
         }
-    }
-    progress('正在核对第 '+index+' 楼的配图索引…',4);
-    try{
-        const verified=await step('核对配图索引',15000,()=>meta.get());
-        if(!same(verified?.extensions?.[namespace]?.[key],next))
-            throw Error('配图索引未匹配。');
-    }catch(error){
-        throw Object.assign(Error('配图写入结果未确认，请重新加载聊天核对，勿重复插入。'+error.message),{chatArtSaveUncertain:true});
+        progress('正在核对第 '+index+' 楼的配图记录…',4);
+        if(!same(header.extensions?.[namespace],value))
+            throw Object.assign(Error('聊天配图记录已变化，请重新加载聊天核对。'),{chatArtSaveUncertain:true});
+    }finally{
+        saving.delete(header);
     }
 }

@@ -1,4 +1,4 @@
-import {artEntries,artMetadata,saveArtMetadata} from './chat-art-records.js';
+import {artEntries,artMetadata,saveArtMetadata,hasArtIndex} from './chat-art-records.js?v=3.1.4';
 import {replyReader} from './reply-reading.js';
 import {archiveScope} from './identity.js';
 
@@ -242,7 +242,7 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
     if(meta){
         await saveArtMetadata(context,target,meta,update,boundedStep,progress);
     }else{
-        if(current.chatMetadata?.extensions?.avsInlineArtV1)
+        if(hasArtIndex(current))
             throw Error('当前宿主无法写入已有的配图索引，请在支持配图索引的 TauriTavern 中操作。');
         const old=message.extra, swipeInfo=message.swipe_info?.[swipe], oldSwipe=swipeInfo?.extra;
         const next=update(artEntries(current,index));
@@ -514,7 +514,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
         field('chatArtMeter').hidden=true;
-        field('chatArtTitle').textContent=image.label+' · R3.1.3 · '+(artMetadata(host,ctx)?'配图索引':'兼容模式');
+        field('chatArtTitle').textContent=image.label+' · R3.1.4 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
         field('chatArtFloor').replaceChildren(...choices.slice().reverse());
         field('chatArtFloor').value=choices.some(option=>option.value===String(image.floor)) ? String(image.floor) : choices.at(-1).value;
         selectFloor();

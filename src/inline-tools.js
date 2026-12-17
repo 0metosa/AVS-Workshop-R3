@@ -1,4 +1,4 @@
-import {artEntries} from './chat-art-records.js';
+import {artEntries} from './chat-art-records.js?v=3.1.4';
 import {archiveScope} from './identity.js';
 import {sourceAt} from './scene.js';
 

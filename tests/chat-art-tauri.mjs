@@ -12,11 +12,13 @@ for(const group of [false,true]){
     message.extra.avsInlineArt=[{id:'legacy'}];
     const original=structuredClone(message);
     const target={index,scope:archiveScope(ctx),message,swipe:0,raw:message.mes};
-    let disk=structuredClone(ctx.chatMetadata),writes=0;
+    const oldKey=JSON.stringify([1490,0,1490,'测试',false]);
+    ctx.chatMetadata.extensions.avsInlineArtV1={[oldKey]:[{id:'legacy'}]};
+    let disk=structuredClone(ctx.chatMetadata),writes=0,reads=0;
     const metadata={
-        get:async()=>structuredClone(disk),
+        get:async()=>{reads++;throw Error('读取配图索引超时');},
         async setExtension({namespace,value}){
-            assert.equal(namespace,'avsInlineArtV1');
+            assert.match(namespace,/^avsInlineArtV2_/);
             assert(!JSON.stringify(value).includes('正文 1489'));
             disk.extensions[namespace]=structuredClone(value);
             writes++;
@@ -28,6 +30,15 @@ for(const group of [false,true]){
     await save(rows=>[...rows,{id:'new',asset:'image:i'}]);
     ctx.chatMetadata=structuredClone(disk);
     assert.deepEqual(artEntries(ctx,index).map(r=>r.id),['legacy','new']);
+    const earlier=ctx.chat[1466];
+    const dest={...target,index:1466,message:earlier,raw:earlier.mes};
+    const saveEarlier=()=>persistChatArt(()=>ctx,dest,rows=>[...rows,{id:'earlier',anchor:{block:23,offset:7}}],null,host);
+    await saveEarlier();
+    ctx.chatMetadata=structuredClone(disk);
+    assert.deepEqual(artEntries(ctx,1466),[{id:'earlier',anchor:{block:23,offset:7}}]);
+    assert.deepEqual(artEntries(ctx,1490).map(r=>r.id),['legacy','new']);
+    assert.deepEqual(disk.extensions.avsInlineArtV1,{[oldKey]:[{id:'legacy'}]});
+    assert.equal(reads,0);
     assert.deepEqual(message,original);
     assert.equal(artEntries(ctx,index-1).length,0);
     message.swipe_id=1;
@@ -41,8 +52,21 @@ for(const group of [false,true]){
     metadata.setExtension=async()=>{throw Error('disk error');};
     await assert.rejects(save(()=>[{id:'failed'}]),/disk error/);
     assert.deepEqual(ctx.chatMetadata,disk);
-    disk.extensions.avsInlineArtV1.other=[];
-    await assert.rejects(save(()=>[]),/不一致/);
-    assert.equal(writes,3);
+    assert.equal(writes,4);
+    assert.equal(reads,0);
+    assert.equal(artEntries(ctx,1466).length,1);
+    const timeout=()=>Object.assign(Error('timeout'),{artTimeout:true});
+    metadata.setExtension=async({namespace,value})=>{
+        writes++;
+        disk.extensions[namespace]=structuredClone(value);
+        throw timeout();
+    };
+    metadata.get=async()=>{reads++;return structuredClone(disk);};
+    await save(()=>[{id:'delayed'}]);
+    assert.equal(reads,1);
+    assert.equal(writes,5);
+    metadata.get=async()=>{throw timeout();};
+    await assert.rejects(save(()=>[{id:'uncertain'}]),e=>e.chatArtSaveUncertain===true);
+    assert.equal(writes,6);
 }
-console.log('TauriTavern metadata insert/reload/swipe/move/remove/rollback checks passed');
+console.log('TauriTavern 1490 -> 1466, V1 compatibility, no routine reads, rollback and late commit checks passed');
