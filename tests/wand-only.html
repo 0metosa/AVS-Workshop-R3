@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AVS quick reply regression</title>
+<div id="script_container_test" class="qr--buttons"></div>
+<output>Running</output>
+<script type="module">
+import {wandOnly} from '../src/wand-only.js';
+const container = document.querySelector('.qr--buttons');
+const avs = ['AVS 状态','AVS 自检','AVS 配置API','AVS 角色审查录入','AVS 指定楼层扫描','AVS 重建视觉状态','AVS 停止录入'];
+const variables = ['重新处理变量','重新读取初始变量','重试额外模型解析'];
+function rebuild(names) {
+    container.replaceChildren(...names.map(name => {
+        const b = document.createElement('div');
+        b.className = 'qr--button menu_button interactable';
+        b.textContent = name;
+        return b;
+    }));
+}
+async function check(names) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const shown = [...container.children].filter(b => b.offsetWidth).map(b => b.textContent);
+    if (JSON.stringify(shown) !== JSON.stringify(names)) throw Error('Unexpected buttons '+shown);
+}
+rebuild(avs);
+const restore = wandOnly(document);
+await check([]);
+rebuild([...avs,...variables]);
+await check(variables);
+container.firstChild.textContent = 'AVS 其他功能';
+await check(['AVS 其他功能',...variables]);
+restore();
+await check(['AVS 其他功能',...avs.slice(1),...variables]);
+document.querySelector('output').textContent = 'Passed';
+</script>

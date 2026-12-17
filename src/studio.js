@@ -54,7 +54,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js?v=3.1.5';
+import {createChatArtView} from './chat-art.js?v=3.1.6';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
@@ -67,7 +67,7 @@ import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js?v=3.1.5';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
 import {applyComfyProfile,captureCurrentComfyProfile} from './comfy-profiles.js';
-import {createInlineTools} from './inline-tools.js?v=3.1.5';
+import {wandOnly} from './wand-only.js';
 import {createImageEditor} from './image-editor.js';
 import {makeInpaintRequest,inpaintSupport,prepareEditInstruction} from './inpaint.js';
 import {createNaiVibeStore,prepareNaiVibes,applyNaiVibes,assertNaiVibeCompatible} from './nai-vibe.js';
@@ -92,7 +92,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.5';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.6';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -122,7 +122,13 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if(!valid())throw Error('创作来源已改变，本轮未提交生图。');
         if(!unattended&&!resuming&&!await promptReview.approved(request))throw Error('提示词或参数已改变，请重新审阅。');
         if(!resuming&&request.beforeReviewedSubmit)await request.beforeReviewedSubmit();
-        if(!resuming&&host.navigator?.onLine===false)throw Object.assign(Error('浏览器已离线，本次未提交。联网后请重新确认。'),{illustrationPaused:true,notSent:true});
+        if(!resuming&&host.navigator?.onLine===false){
+            const local=connection.imageProtocol==='comfy'&&['localhost','127.0.0.1','[::1]'].includes(new URL(connection.imageBase).hostname);
+            if(!local)throw Object.assign(Error('浏览器已离线，本次未提交。联网后请重新确认。'),{illustrationPaused:true,notSent:true});
+            await testComfyConnection(connection.imageBase,key,signal);
+            signal?.throwIfAborted();
+            if(!valid())throw Error('创作来源已改变，本轮未提交生图。');
+        }
         const receipt=request.illustration;
         if(!receipt||resuming)return generateImage(connection,key,request,signal,onReceiving,taskId);
         const {id,source,draw,previous,queue}=receipt;
@@ -225,7 +231,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     const thumbnailUrls = [], tiles=thumbnailView(host);
     const roleBindings = new WeakMap();
     const requestLog = {};
-    let fandomFormCard,styleProfiles,workQueue,queueView,automatic,storageView,comfyProfiles,vibeStore,vibeView,imageEditor,inlineTools;
+    let fandomFormCard,styleProfiles,workQueue,queueView,automatic,storageView,comfyProfiles,vibeStore,vibeView,imageEditor;
     let applyingProfile=false;
     let naiTrials,referenceStyleTests,comfyParameters,activeNaiAdvancedModel,lastNaiParameterDecision;
     let generationCategories=null, genericKeyOwner='other';
@@ -4254,13 +4260,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         automatic?.settingsChanged();void vibeView?.refresh();comicView.invalidate();void refresh(true);
     }
     const profiles=createProfiles({host,field,context,downloadBlob});
-    function initializeInlineTools() {
-        if(inlineTools||disposed||!document.body)return;
-        inlineTools=createInlineTools({host,context,latestInReply,onSwap:swapStyle,
-            eligible:async id=>canSwap(await pictures.getImage(id)),onSelect:selectInlineDrawing,onFloor:openDrawingFloor,onImageAction:handleInlineImage,
-            onError:error=>dialog?.open?notify(error.message,'warning'):feedback.notice(error.message,'warning','AVS 视觉工坊')});
-        inlineTools.bind();
-    }
+    const restoreLegacyButtons=wandOnly(document);
     function initializeWorkbench() {
         styleProfiles=createStyleProfilesView({host,field,settings,save,capture:captureStyleProfile,onApply:applyStyleProfile,
             cardKey:()=>fandomCardKey(context()),uniqueId,confirm:feedback.confirm,status:setStatus,busy:()=>!!job});
@@ -4313,7 +4313,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         imageEditor=createImageEditor({host,field,busy:()=>!!job,run,
             connection:row=>redrawConnection(row),generateEdit:generateRegionEdit,onResult:storeRegionEdit,status:setStatus});
         for (const view of [styleProfiles,queueView,comfyProfiles,storageView,vibeView,imageEditor]) view.bind();
-        automatic.bind();initializeInlineTools();void styleProfiles.syncCard();
+        automatic.bind();void styleProfiles.syncCard();
     }
 
     function action(key, fn) {
@@ -5030,14 +5030,14 @@ export function installStudio(host, owner, kind, css, warm=true) {
         close() { if (dialog?.open) dialog.close(); },
         dispose() {
             if (disposed) return;
-            disposed = true; profiles.dispose(); navigation?.reset(); job?.abort('user'); observer?.disconnect(); workspaceLayout.dispose();feedback.dispose();portraitView.dispose();recent.dispose();stylePicker.clear();promptReview.dispose();
+            disposed = true; restoreLegacyButtons(); profiles.dispose(); navigation?.reset(); job?.abort('user'); observer?.disconnect(); workspaceLayout.dispose();feedback.dispose();portraitView.dispose();recent.dispose();stylePicker.clear();promptReview.dispose();
             for (const remove of listeners) remove();
             if (previewUrl) URL.revokeObjectURL(previewUrl);
             if (posterUrl) URL.revokeObjectURL(posterUrl);
             if (historyUrl) URL.revokeObjectURL(historyUrl);
             clearThumbnails();
             naiStyleCache.close();
-            for (const controller of [comicView,inlineTools,automatic,queueView,workQueue,styleProfiles,comfyProfiles,comfyParameters,storageView,vibeView,imageEditor,naiTrials,referenceStyleTests]) controller?.dispose?.();
+            for (const controller of [comicView,automatic,queueView,workQueue,styleProfiles,comfyProfiles,comfyParameters,storageView,vibeView,imageEditor,naiTrials,referenceStyleTests]) controller?.dispose?.();
             if (dialog) comicHistory.close();
             chatArt.dispose();
             groups.dispose();illustrationStore.dispose();dialog?.remove(); entry?.remove(); localStyle?.remove(); pictures.close();
@@ -5050,8 +5050,6 @@ export function installStudio(host, owner, kind, css, warm=true) {
     };
     host[slot] = api;
     host[legacy] = api;
-    initializeInlineTools();
-    if(!document.body){document.addEventListener('DOMContentLoaded',initializeInlineTools,{once:true});listeners.push(()=>document.removeEventListener('DOMContentLoaded',initializeInlineTools));}
     try { chatArt.attach(); } catch { /* The gallery can still be used before the host formatter is available. */ }
     mount();
 
