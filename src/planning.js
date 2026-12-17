@@ -87,7 +87,11 @@ function* promptObjects(source) {
             depth++;
         } else if (char === '}' && depth && --depth === 0) {
             try { yield JSON.parse(source.slice(start,index+1)); }
-            catch { /* Reject malformed objects and keep looking for another complete candidate. */ }
+            catch {
+                // Remove trailing commas only outside quoted strings.
+                const repaired=source.slice(start,index+1).replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,m=>m===','?'':m);
+                try {yield JSON.parse(repaired);} catch { /* Keep looking. */ }
+            }
         }
     }
 }

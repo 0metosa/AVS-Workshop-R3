@@ -3,7 +3,7 @@ import {archiveScope} from './identity.js';
 import {sourceAt} from './scene.js';
 
 const hidden='status,statusbar,status_bar,wave_options,options,updatevariable,pre,code,script,style,template,noscript,details,think,thinking,reasoning,[hidden],[aria-hidden="true"],button,input,textarea,select,.avs-inline-popup,.avs-inline-image-tools';
-const actions=[['view','查看大图'],['move','调整配图位置'],['redraw','重画这张'],['edit','修改画面要求'],['params','查看出图参数'],['versions','查看历史版本'],['remove','移除正文配图']];
+const actions=[['view','查看大图'],['move','调整配图位置'],['redraw','重画这张'],['edit','提出修改要求'],['params','查看出图参数'],['versions','查看历史版本'],['remove','移除正文配图']];
 
 function canonical(value,markup=false) {
     const skip=new Uint8Array(value.length), replacements=new Map();
@@ -279,7 +279,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
         doc.addEventListener('pointerup',selected);doc.addEventListener('dblclick',double);
         doc.addEventListener('keydown',escape);doc.addEventListener('pointerdown',outside,true);
         doc.addEventListener('load',schedule,true);
-        if(doc!==document && host.MutationObserver){localObserver=new host.MutationObserver(schedule);localObserver.observe(doc.body,{childList:true,subtree:true});}
+        if(doc!==document && host.MutationObserver){localObserver=new host.MutationObserver(changed);localObserver.observe(doc.body,{childList:true,subtree:true});}
         documents.set(doc,()=>{
             if(doc===document&&onFloor)doc.removeEventListener('click',onActions,true);
             doc.removeEventListener('pointerup',selected);doc.removeEventListener('dblclick',double);
@@ -349,9 +349,22 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
             }
         }
     }
-    function schedule() {
+    function changed(records){
+        for(const record of records){
+            for(const list of [record.addedNodes,record.removedNodes]){
+                for(const node of list){
+                    if(node.nodeType!==1)continue;
+                    if(node.matches('iframe,img[data-avs-art-id],.mes,.avs-inline-image-tools')||
+                        node.querySelector('iframe,img[data-avs-art-id],.mes'))return schedule();
+                }
+            }
+        }
+    }
+    function schedule(event) {
+        if(event?.type==='load'&&event.target?.tagName!=='IFRAME')return;
         if(scanPending||disposed)return;scanPending=true;
-        (host.queueMicrotask ?? globalThis.queueMicrotask)(scan);
+        if(host.requestAnimationFrame&&!document.hidden)host.requestAnimationFrame(scan);
+        else host.setTimeout(scan,50);
     }
     function bind() {
         if(bound||disposed)return;bound=true;
@@ -360,7 +373,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
 .avs-inline-image-tools{display:inline-block;position:relative;max-width:100%;vertical-align:middle}.avs-inline-image-tools>img[data-avs-art-id]{display:block;max-width:100%;height:auto}.avs-inline-menu-button{position:absolute;top:8px;right:8px;min-width:44px;min-height:44px;border:1px solid #b9deee;border-radius:9px;background:#ffffffed;color:#3b7195;font-size:21px;cursor:pointer}.avs-inline-popup{position:fixed;z-index:2147483645;max-width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;border:1px solid #b8dce9;border-radius:10px;background:#fff;color:#24415d;box-shadow:0 8px 36px #153f553d;padding:8px;font:12px/1.6 "AVS UI Sans",system-ui,sans-serif}.avs-inline-popup p{margin:6px 8px 8px;font-size:11px;white-space:normal}.avs-inline-popup button{display:block;width:100%;min-height:44px;text-align:left;border:0;border-radius:6px;background:transparent;color:inherit;padding:8px 12px;font:inherit;cursor:pointer}.avs-inline-popup button:hover,.avs-inline-popup button:focus-visible{background:#d9f0fc;outline:2px solid #70c3e5}`;
         style.textContent+='dialog.avs-art-viewer{box-sizing:border-box;position:fixed;inset:calc(var(--avs-visible-top,0px) + 16px) auto auto calc(var(--avs-visible-left,0px) + var(--avs-visible-width,100vw)/2);margin:0;transform:translateX(-50%);width:min(920px,calc(var(--avs-visible-width,100vw) - 32px));height:calc(var(--avs-visible-height,100dvh) - 42px);border:1px solid #9acbe4;border-radius:12px;padding:8px;background:#152636;color:#fff;overflow:hidden}.avs-art-viewer::backdrop{background:#0c1727bd}.avs-art-viewer header{display:flex;justify-content:space-between;gap:10px}.avs-art-viewer button{background:#e7f6ff;color:#224e69;border-radius:7px;min-width:70px;height:44px;border:0}.avs-art-viewer>div{height:calc(100% - 52px);margin-top:8px;overflow:auto}.avs-art-viewer img{width:100%;height:100%;object-fit:contain}.avs-art-viewer.native img{width:auto;height:auto;max-width:none;max-height:none}';
         document.head.append(style);attachDocument(document);scan();
-        if(host.MutationObserver){observer=new host.MutationObserver(schedule);observer.observe(document.querySelector('#chat')??document.body,{childList:true,subtree:true});}
+        if(host.MutationObserver){observer=new host.MutationObserver(changed);observer.observe(document.querySelector('#chat')??document.body,{childList:true,subtree:true});}
     }
     return {bind,showSelection(index,text,options={}){try{return selectionMenu(index,text,options);}catch(error){fail(error);return null;}},
         refresh:schedule,close,dispose(){

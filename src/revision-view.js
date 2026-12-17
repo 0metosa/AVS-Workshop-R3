@@ -147,7 +147,11 @@ export function createRevisionView({document,field,settings,save,cardKey,run,rew
         field('revisionRecipe').replaceChildren(new Option('选择已有配方',''), ...recipes().map(row=>new Option(row.name,row.id)));
         field('revisionRecipeRow').hidden = !recipes().length;
         const remembered=settings().revisionByCard?.[memoryKey()];
-        applyProfile(remembered ?? {groups:groups.has('raw') ? ['raw'] : []});
+        if(options.manual)applyProfile(remembered ?? {groups:groups.has('raw') ? ['raw'] : []});
+        else {
+            applyProfile({groups:[...groups]});
+            field('revisionDirections').placeholder='例如，保持角色和画风，只把背景改为傍晚。可取消勾选要锁定的范围。';
+        }
         panel().showModal();
     }
 

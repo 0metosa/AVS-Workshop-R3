@@ -2,7 +2,7 @@ import {trialMarkup} from './illustration/nai-trial-view.js';
 import {layoutStrip} from './daily/interface.js';
 import {comfyParametersMarkup} from './comfy-parameters-view.js';
 import {referenceStyleTestMarkup} from './reference-style-test-view.js';
-import {connectionPanel,generationCategoryNavigation} from './connection-panel.js';
+import {connectionPanel,generationCategoryNavigation} from './connection-panel.js?v=315';
 import {COMIC_LAYOUTS} from './comics.js';
 import {portraitWorkbenchMarkup} from './portrait-view.js';
 import {artReviewMarkup} from './art-review.js';
@@ -193,6 +193,7 @@ export function workshopPanel(samplers) {
           <button class="studio-image-button" type="button" data-field="zoom" aria-label="查看原图"><img data-field="image" alt="本次生成的插画"></button>
           <div class="studio-row studio-actions">
             <button type="button" data-field="previewCamera" data-lock hidden>换个镜头</button>
+            <button type="button" data-field="previewAI" data-lock hidden>提出修改要求</button>
             <button type="button" data-field="previewSingle" data-lock hidden>改一处</button>
             <button type="button" data-field="redrawPreview" data-lock hidden>重画这张</button>
             <button type="button" data-field="borrowPreviewStyle" data-lock>只借这张的画风</button>
@@ -597,7 +598,7 @@ export function workshopPanel(samplers) {
             <button type="button" data-field="historyCamera" data-lock hidden>换个镜头</button>
             <button type="button" data-field="historySingle" data-lock hidden>改一处</button>
             <button type="button" data-field="manualRevision" data-lock hidden>只改海报提示词</button>
-            <button type="button" data-field="aiRevision" data-lock hidden>按要求重写这张</button>
+            <button type="button" data-field="aiRevision" data-lock hidden>提出修改要求</button>
             <button type="button" data-field="recipeCompare" data-lock hidden>以当前配方对照</button>
             <button type="button" data-field="reuse" data-lock>载入原参数到工坊</button>
             <button type="button" data-field="removeImage" data-lock>删除记录</button>
@@ -673,6 +674,7 @@ export function workshopPanel(samplers) {
         <div class="studio-scroll studio-stack">
           <p class="studio-note" data-field="chatArtTitle"></p>
           <label>插到哪一楼<select data-field="chatArtFloor"></select></label>
+          <div class="studio-row" data-field="chatArtJump" hidden><input data-field="chatArtNumber" type="number" min="0" placeholder="楼号，留空显示全部"><button type="button" data-field="chatArtLocate">定位</button></div>
           <div class="studio-grid" data-field="chatArtPlace">
             <label>正文段落<select data-field="chatArtBlock"></select></label>
             <label>插入位置<select data-field="chatArtPosition">

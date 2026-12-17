@@ -362,10 +362,15 @@ export function pictureLibrary(host, name) {
             return operation(kind==='comic'?'comicHistory':'gallery','readonly',(store,result)=>{
                 const rows = [];
                 let skipped = 0;
+                const unfiltered=!filter.scope&&!filter.cardKey&&!filter.cardScope&&!filter.favorite&&!filter.styleName&&
+                    filter.from==null&&filter.to==null&&!filter.query&&!['poster','illustration'].includes(filter.media);
                 const request = store.index('byDate').openCursor(null,'prev');
                 request.onsuccess = () => {
                     const cursor = request.result;
                     if (!cursor || rows.length>limit) return result({rows:rows.slice(0,limit),more:rows.length>limit});
+                    if(!skipped&&unfiltered&&offset>0&&Number.isSafeInteger(offset)&&offset<4294967296){
+                        skipped=offset;cursor.advance(offset);return;
+                    }
                     if(!historyMatches(cursor.value,kind,filter)){cursor.continue();return;}
                     if(skipped<offset){skipped++;cursor.continue();return;}
                     rows.push(cursor.value);

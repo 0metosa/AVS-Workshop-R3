@@ -384,9 +384,9 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (!binding.formatters.has(formatter)) {
             formatter.addHook((html,meta)=>binding.apply?.(html,meta) ?? html,{stage:formatter.stage.AFTER_MARKDOWN,order:100});
             binding.formatters.add(formatter);
-            for (const [index,message] of ctx.chat.entries()) {
-                if (!artEntries(ctx,index).length) continue;
-                const element=document.querySelector('#chat .mes[mesid="'+index+'"]');
+            for (const element of document.querySelectorAll('#chat .mes[mesid]')) {
+                const index=Number(element.getAttribute('mesid')),message=ctx.chat[index];
+                if (!message||!artEntries(ctx,index).length) continue;
                 if (element && !element.querySelector('#curEditTextarea')) {
                     guardChatScroll(host);
                     ctx.updateMessageBlock(index,message);
@@ -476,7 +476,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         stepNumber=0;
         field('chatArtMeter').hidden=true;
         field('chatArtInsert').disabled=true;
-        for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=true;
+        for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition','chatArtLocate']) field(name).disabled=true;
         let failed=false;
         try {refreshAttached();await action();}
         catch(error) {failed=true;status(error.message);}
@@ -489,7 +489,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             field('chatArtBackground').hidden=true;
             field('chatArtInsert').hidden=!!request.manage;
             operating=false;
-            for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=false;
+            for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition','chatArtLocate']) field(name).disabled=false;
             field('chatArtInsert').disabled=!blocks[Number(field('chatArtBlock').value)]?.text || !!unconfirmed();
             refreshAttached();
             if(!modal().open&&archiveScope(context())===target?.scope&&field('chatArtStatus').textContent)
@@ -510,13 +510,36 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         attach();
         const ctx=context(), scope=archiveScope(ctx);
         if (!scope) throw Error('请先打开目标聊天。');
-        const choices=ctx.chat.flatMap((msg,index)=>isStory(msg) ? [new Option('第 '+index+' 楼 · '+(msg.name || (msg.is_user?'用户':'AI')),String(index))] : []);
+        const choices=[];
+        for(let i=ctx.chat.length-1;i>=0;i--)if(isStory(ctx.chat[i]))choices.push(i);
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
         field('chatArtMeter').hidden=true;
         field('chatArtTitle').textContent=image.label+' · R3.1.4 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
-        field('chatArtFloor').replaceChildren(...choices.slice().reverse());
-        field('chatArtFloor').value=choices.some(option=>option.value===String(image.floor)) ? String(image.floor) : choices.at(-1).value;
+        const floor=field('chatArtFloor'),jump=field('chatArtJump');
+        function populate(index,all=false){
+            const pos=choices.indexOf(index);
+            if(pos<0)return;
+            const start=Math.max(0,pos-30);
+            floor.replaceChildren(...(all?choices:choices.slice(start,start+80)).map(i=>{
+                const msg=ctx.chat[i];
+                return new Option('第 '+i+' 楼 · '+(msg.name || (msg.is_user?'用户':'AI')),String(i));
+            }));
+            floor.value=String(index);
+        }
+        populate(choices.includes(Number(image.floor))?Number(image.floor):choices[0]);
+        jump.hidden=choices.length<=80;
+        const number=field('chatArtNumber');
+        number.value='';
+        field('chatArtLocate').onclick=()=>{
+            if(!request||archiveScope(context())!==scope)return;
+            const index=Number(number.value);
+            if(!number.value){populate(Number(floor.value),true);return;}
+            if(!choices.includes(index)){number.setCustomValidity('该楼层不存在或没有正文');number.reportValidity();return;}
+            populate(index);floor.onchange();
+        };
+        number.oninput=()=>number.setCustomValidity('');
+        number.setCustomValidity('');
         selectFloor();
         if(request.manage)field('chatArtManage').open=true;
         field('chatArtInsert').hidden=!!request.manage;

@@ -211,7 +211,10 @@ async function request(url, key, body, signal, read, protocol) {
         if (!r.ok) {
             const pendingDetail=r.text().catch(error=>{if(error?.name==='AbortError')throw error;return '';});
             const detail = await (textRequest?waitForAvsText(ctl.signal,pendingDetail):pendingDetail);
-            throw serviceError(r.status,detail,key);
+            const error=serviceError(r.status,detail,key);
+            const after=r.headers?.get?.('Retry-After');
+            if(after)error.retryAfterMs=/^\d+$/.test(after)?Number(after)*1000:Date.parse(after)-Date.now();
+            throw error;
         }
         const result=read(r,ctl.signal);
         if(!textRequest)return await result;
@@ -230,6 +233,7 @@ async function request(url, key, body, signal, read, protocol) {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
 }
 
+import {visionRetry} from './vision-retry.js';
 async function jsonChat(config, key, system, content, signal, validate, task) {
     // Image observation has its own contract. Scene presets and their sampling
     // cannot quietly turn reference analysis into creative restyling.
@@ -246,9 +250,11 @@ async function jsonChat(config, key, system, content, signal, validate, task) {
     ]};
     const address=endpoint(config.visionBase,'/chat/completions');
     config.onRequest?.('vision','/chat/completions',body,knowledge.receipt);
-    return request(address, key, body, signal, async r => {
-        return parsePromptObject(await readPromptCompletion(r, error => serviceError(null,error,key)),validate);
-    });
+    return visionRetry(()=>request(address, key, body, signal, async r => {
+        const reply=await readPromptCompletion(r, error => serviceError(null,error,key));
+        try {return parsePromptObject(reply,validate);}
+        catch(error){error.invalidVisionOutput=true;throw error;}
+    }),{signal,limit:config.visionRetryLimit,notify:config.onVisionRetry,valid:config.visionValid});
 }
 
 export async function extractStyle(config, key, data, signal) {
@@ -802,6 +808,7 @@ export function generate(config, key, requestData, signal, onReceiving, taskId) 
     assertNaiRelayConnection(config);
     assertNaiArtistRequest(config,requestData);
     const protocol = config.imageProtocol || 'nai';
+    if(protocol==='nai')throw Error('此版本已停用 NovelAI 生图，请选择 ComfyUI。');
     const miniJSON=protocol==='openai' && config.openaiReferenceMode==='minimax-json';
     if (protocol==='comfy') {
         return generateWithComfy(config,key,requestData,signal,async (response,requestSignal)=>

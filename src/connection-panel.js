@@ -37,7 +37,7 @@ function nativeImageConnection(protocol) {
 
 export function generationCategoryNavigation(location) {
     return `<nav class="studio-generation-nav" aria-label="本轮生图类目 · ${location}">
-        <button type="button" data-generation-category="nai" aria-pressed="true" data-lock>NovelAI</button>
+
         <button type="button" data-generation-category="comfy" aria-pressed="false" data-lock>ComfyUI</button>
         <button type="button" data-generation-category="other" aria-pressed="false" data-lock>其它模型</button>
       </nav>`;
@@ -55,10 +55,13 @@ export function connectionPanel(modelButtons) {
           <button type="button" data-connection-jump="schoolBackup">备份空间</button>
         </nav>
       </div>
+      <label>视觉模型失败后重试<select data-field="visionRetryLimit" data-lock>
+        <option value="5">最多 5 次</option><option value="2">最多 2 次</option><option value="0">不重试</option>
+        <option value="continuous">持续重试，直到取消（可能重复计费）</option></select></label>
       <div data-field="themeSettings"></div>
       <div class="studio-group studio-stack" data-field="imageConnectionSection">
         <h3 class="studio-group-heading">生图连接</h3>
-        <p class="studio-note">选择本轮生图类目，配置对应的连接。NovelAI 官方与中转在同一类目中管理。</p>
+        <p class="studio-note">选择本轮生图类目，配置对应的连接。</p>
         ${generationCategoryNavigation('设置')}
           <label hidden>使用的接口<select data-field="imageProvider" data-lock hidden>
             <option value="official">NovelAI 官方生图 API</option>

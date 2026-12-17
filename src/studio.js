@@ -34,9 +34,10 @@ import {archiveScope} from './identity.js';
 import {FANDOM_WORK_TYPES, adaptedDrawingCard, configuredFandomWorks, fandomCardKey, mergeFandomLooks, readDrawingCanon, scopeFandom} from './fandom.js';
 import {sourceAt, prose, optionalLooks, priorContext, withPassage, passageKey} from './scene.js';
 import {createPassagePicker} from './passage-picker.js';
-import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js';
+import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=315';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
-import {pictureLibrary,historyMatches} from './library.js';
+import {thumbnailView} from './thumbnail-view.js';
+import {pictureLibrary,historyMatches} from './library.js?v=315';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
 import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=3.1.4';
@@ -55,12 +56,12 @@ import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateCom
 import {createChatArtView} from './chat-art.js?v=3.1.4';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
-import {createRevisionView} from './revision-view.js';
+import {createRevisionView} from './revision-view.js?v=315';
 import {createStyleProfilesView} from './style-profiles-view.js';
 import {createWorkQueue} from './work-queue.js';
 import {createWorkQueueView} from './work-queue-view.js';
 import {direct,gate,remember} from './lite-policy.js';
-import {shouldIllustrate} from './api.js';
+import {shouldIllustrate} from './api.js?v=315';
 import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js?v=3.1.4';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
@@ -78,8 +79,8 @@ import {normalizeStoredReferenceStyles} from './reference-style-state.js';
 import {createPortraitView} from './portrait-view.js';
 import {portraitSubject,portraitLabel,portraitArchiveCharacter,referenceSignature} from './portrait-project.js';
 import {referenceSelectionMap,referenceRegionDetails} from './reference-selection.js';
-import {planPortrait,extractPortraitReferences} from './api.js';
-import {reviewArtwork} from './api.js';
+import {planPortrait,extractPortraitReferences} from './api.js?v=315';
+import {reviewArtwork} from './api.js?v=315';
 import {createArtReview} from './art-review.js';
 import {styleImagePreference,wantsStyleImage} from './request-style-trace.js';
 import {creationReadiness} from './creation-readiness.js';
@@ -220,7 +221,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     let lastNaiPortrait, draftStyle, draftReference, draftUserDirected = false, artistDraftTemplate, qualityTouched=false;
     let artistDraftImportedRecipe,artistImportBatch,artistImportIndex=0,artistImportEpoch=0;
     let draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
-    const thumbnailUrls = [];
+    const thumbnailUrls = [], tiles=thumbnailView(host);
     const roleBindings = new WeakMap();
     const requestLog = {};
     let fandomFormCard,styleProfiles,workQueue,queueView,automatic,storageView,comfyProfiles,vibeStore,vibeView,imageEditor,inlineTools;
@@ -567,10 +568,14 @@ export function installStudio(host, owner, kind, css, warm=true) {
         genericKeyOwner=genericOwner(saved);
         categoryKeys.migrateOther(saved.otherBase || '',genericKeyOwner);
         generationCategories=createGenerationCategories(saved,defaults);
+        if(generationCategories.active==='nai')generationCategories.active='comfy';
+        field('visionRetryLimit').value=saved.visionRetryLimit??'5';
+        field('visionRetryLimit').onchange=()=>{settings().visionRetryLimit=field('visionRetryLimit').value;save();};
         // Apply only after the old form has been populated. Native fields/workflows remain independent.
         restoreGenerationCategory(selectGenerationCategory(generationCategories,generationCategories.active,defaults));
     }
     function restoreGenerationCategory(selection) {
+        if(selection.state.active==='nai')throw Error('已停用 NovelAI，请使用 ComfyUI。');
         const saved=settings();generationCategories=selection.state;
         for(const [name,value] of Object.entries(selection.fields)) {
             if(Object.hasOwn(defaults,name))field(name).value=value;
@@ -785,6 +790,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
         }
         connection.naiModel = selectedNaiModel();
         connection.naiReference = readNaiReference();
+        const retryScope=archiveScope(context());
+        connection.visionRetryLimit=settings().visionRetryLimit??'5';
+        connection.visionValid=()=>!disposed&&archiveScope(context())===retryScope;
+        connection.onVisionRetry=message=>{if(!disposed&&dialog?.open)stage(message);};
         if(connection.imageProtocol==='nai' && typeof currentNaiAdvanced==='function')connection.naiAdvanced=currentNaiAdvanced();
         connection.naiReferenceRelay=connection.imageProtocol==='nai' && other && naiRelayApproved(sourceImageBase,connection);
         connection.referenceSettings=referenceSnapshot(selectedDrawingStyle(),connection);
@@ -1910,6 +1919,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const revisable=!!row?.id && !!row?.plan && !row.regionEdit && !row.poster && !!originalHistorySource(row);
             field('swapPreview').hidden=!canSwap(row);
             field('pairPreview').hidden=!row?.parentId||!canSwap(row);
+            field('previewAI').hidden=!revisable || !row?.requestPlan?.shot;
             field('previewCamera').hidden=!revisable || !row?.requestPlan?.shot;
             field('previewSingle').hidden=!revisable || !(row?.requestPlan?.base||row?.plan?.base);
             field('redrawPreview').textContent=row?.regionEdit?'继续局部修图':'重画这张';
@@ -1940,7 +1950,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (next) paintPreview(next);
     }
     function clearThumbnails() {
-        for (const url of thumbnailUrls.splice(0)) URL.revokeObjectURL(url);
+        tiles.clear();
+        for (const url of thumbnailUrls.splice(0)) if(url)URL.revokeObjectURL(url);
     }
     async function loadImageHistory(preferred=detail?.id) {
         const version = ++historyVersion;
@@ -1982,7 +1993,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             button.type = 'button';
             const thumb = document.createElement('img'), label = document.createElement('span');
             thumb.alt = ''; thumb.loading = 'lazy';
-            const url = URL.createObjectURL(row.blob); thumbnailUrls.push(url); thumb.src = url;
+            tiles.show(thumb,row.blob);
             label.textContent = row.poster ? (row.title || row.poster.name) + ' · 角色海报' :
                 row.title || (row.date ? floorLabel(row.index) : '旧版预览');
             button.title = row.date ? new Date(row.date).toLocaleString() : '旧版预览';
@@ -2022,7 +2033,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
     function renderComparison(position) {
         const index = Number(field('compare'+position).value);
         const row = historyRows[index];
-        if (!thumbnailUrls[index] || !row) return;
+        if (!row?.blob) return;
+        thumbnailUrls[index]??=URL.createObjectURL(row.blob);
         field('compare'+position+'Image').src = thumbnailUrls[index];
         field('compare'+position+'Caption').textContent = pictureLabel(row);
     }
@@ -2180,6 +2192,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const latestRequest = ++refreshVersion, select = field('floor');
         const ctx=context(),chat = ctx.chat || [], prior = reset ? 'latest' : (select.value || 'latest');
         const rules=replyReader.config(ctx),policy=replyReader.policyKey(rules);
+        let misses=0;
         const items=[['latest','最新 AI 回复']];
         for(let i=chat.length-1;i>=0;i--){
             const m=chat[i];
@@ -2187,6 +2200,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const raw=String(m.mes??'');
             let row=snippets.get(m);
             if(!row||row.raw!==raw||row.policy!==policy){
+                if(++misses%40===0){
+                    await new Promise(resolve=>host.setTimeout(resolve,0));
+                    if(latestRequest!==refreshVersion||!dialog?.open||context().chat!==chat)return;
+                }
                 const body=replyReader.read(raw,rules).narrative;
                 row={raw,policy,label:body?body.replace(/\s+/g,' ').slice(0,42):''};
                 snippets.set(m,row);
@@ -4796,6 +4813,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         });
         action('redrawHistory', () => redrawFromLibrary(false));
         action('previewCamera',()=>openHistoryRevision(true,'camera',previewRow));
+        action('previewAI',()=>openHistoryRevision(false,undefined,previewRow));
         action('previewSingle',()=>openHistoryRevision(true,'single',previewRow));
         action('historyCamera',()=>openHistoryRevision(true,'camera'));
         action('historySingle',()=>openHistoryRevision(true,'single'));
