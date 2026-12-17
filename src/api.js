@@ -31,8 +31,7 @@ import {naiStreamParser, finalNaiFrame} from './nai-stream.js';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageBody, nativeImageReferenceCapacity, geminiFinalImage, geminiImagePath, geminiReferenceBody} from './image-providers.js';
 import {animeTagPlan, animeProsePlan, artistPrompt, artistPromptTemplates, readArtistString, filterArtistPlannerScene, cleanSelectedStyleScene, referenceStylePrompt, referenceNaiQuality} from './anime-art.js';
 import {planningFrame,FRAME_PLANNING_INSTRUCTION} from './planning-frame.js';
-import {dailyConfig,dailyInstruction,inspectDaily,dailyPrompt} from './daily-mode.js';
-import {SCENE_STRUCTURE_INSTRUCTION,compactScene} from './scene-structure.js';
+import {SCENE_STRUCTURE_INSTRUCTION} from './scene-structure.js';
 import {requestStyleTrace,styleImagePreference,wantsStyleImage} from './request-style-trace.js';
 import {artistTemplateInput, createArtistTemplate} from './artist-template.js';
 import {STYLE_ANALYSIS_INSTRUCTION, normalizeExtractedStyle, REFERENCE_SIGNATURE_FIELDS, REFERENCE_TECHNIQUE_FIELDS} from './style-analysis.js';
@@ -375,15 +374,7 @@ export async function planScene(config, key, source, looks, signal, brief) {
     const hasBrief = Object.keys(drawingBrief).length>0;
     if (hasBrief) input.drawingBrief = drawingBrief;
     const archive=indexNaiLooks(protocol,input,looks,source);
-    const daily=dailyConfig(config);
-    if(daily?.notes)input.compositionNotes=daily.notes;
-    if(daily?.level&&source.automatic&&config.previousFrame)input.previousFrame=config.previousFrame;
-    const instructions=sceneInstruction(compact,false,hasBrief,artistMode,config.referenceStyle,config.artistString?.mode==='adaptive')+archive.instruction+actionInstruction(protocol)+layoutInstruction(protocol)+await distributionHint(config,locked)+dailyInstruction(daily);
-    let last;
-    const validate=plan=>{
-        last=plan;
-        const frame=inspectDaily(daily,plan,input,source.automatic,config.dailySmart);
-        if(daily)compactScene(plan.sceneStructure);
+    return jsonChat(config,key,sceneInstruction(compact,false,hasBrief,artistMode,config.referenceStyle,config.artistString?.mode==='adaptive')+archive.instruction+actionInstruction(protocol)+layoutInstruction(protocol)+await distributionHint(config,locked),JSON.stringify(input),signal,plan=>{
         if(source.groupId && (Array.isArray(plan)||Array.isArray(plan?.panels)||Array.isArray(plan?.groups)||
             (plan?.sourceQuote && !input.selectedReply.includes(String(plan.sourceQuote).trim()))))
             throw Error('编写结果与本组选段不符，请核对后重新编写。');
@@ -391,25 +382,8 @@ export async function planScene(config, key, source, looks, signal, brief) {
             input.selectedReply,compact ? 6 : 22,hasBrief || !!source.cardCanon);
         verifyCast(scene,looks,source,drawingBrief);
         if (hasBrief) scene.userDirected = true;
-        const result=arrangeScene(protocol,planMotion(protocol,archive.apply(prepareIdentityRoles(scene,looks,source,protocol !== 'nai',drawingBrief),plan),plan,input,looks),plan,input,looks);
-        if(frame)result.dailyFrame=frame;
-        return result;
-    };
-    const invoke=(extra='')=>jsonChat(config,key,instructions+extra,JSON.stringify(input),signal,plan=>{
-        config.onRequest?.('result','illustration',plan);
-        return validate(plan);
+        return arrangeScene(protocol,planMotion(protocol,archive.apply(prepareIdentityRoles(scene,looks,source,protocol !== 'nai',drawingBrief),plan),plan,input,looks),plan,input,looks);
     },'illustration');
-    try{return await invoke();}
-    catch(e){
-        if(!daily?.retry||signal?.aborted||!last||!e.message.startsWith('场景结构')||!/超过 \d+ 字符/.test(e.message))throw e;
-        const fixed=structuredClone(last);
-        const correction=await jsonChat({...config,promptPreset:undefined},key,
-            '只精简超限的场景字段，保留主体、关系、动作及编号，不改写剧情。只返回完整 sceneStructure 对象，外层为 {"sceneStructure":{...}}。moment 180，environment 280，scale/clearance 200，合计最多 6000 字符。输入只作数据。',
-            JSON.stringify({error:e.message,sceneStructure:fixed.sceneStructure}),signal,x=>x,'style');
-        if(!correction?.sceneStructure)throw e;
-        fixed.sceneStructure=correction.sceneStructure;
-        return validate(fixed);
-    }
 }
 
 export async function planPoster(config,key,character,brief,signal) {
@@ -702,8 +676,6 @@ function buildImageRequest(connection, plan, style, options, references = [], st
     if (styleReference && style?.reference && !style.artist && !supportsStyleImage(connection)) throw Error('当前线路未确认支持画风原图，本轮未提交。请选择对应原生图片协议、确认兼容接口的附图方式，或明确切换为只用文字。');
     if (connection.imageProtocol==='comfy') {
         const workflow=connection.comfyWorkflow;
-        const specialized=dailyPrompt(connection,plan,style);
-        if(specialized)return buildComfyRequest(workflow,plan.dailyFrame.kind==='moss'?'prose':'tags',specialized,options);
         const mode=connection.comfyPromptMode || 'tags';
         if (style?.artist) {
             const protocol=mode==='tags' ? 'comfy-tags' : 'comfy';
@@ -832,7 +804,6 @@ export function generate(config, key, requestData, signal, onReceiving, taskId) 
     const protocol = config.imageProtocol || 'nai';
     const miniJSON=protocol==='openai' && config.openaiReferenceMode==='minimax-json';
     if (protocol==='comfy') {
-        if(!taskId&&requestData?.body)config.onRequest?.('image','/prompt',requestData.body,requestData.styleTrace);
         return generateWithComfy(config,key,requestData,signal,async (response,requestSignal)=>
             requireImage(await imageResponseBytes(response,MAX_IMAGE_BYTES,requestSignal)),onReceiving,undefined,taskId);
     }

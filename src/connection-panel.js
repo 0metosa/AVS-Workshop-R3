@@ -1,4 +1,3 @@
-import {dailyMarkup} from './daily-mode.js';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {FANDOM_WORK_TYPES} from './fandom.js';
 import {TASK_PRESETS, TASK_PRESET_LIMIT} from './task-presets.js';
@@ -147,7 +146,6 @@ export function connectionPanel(modelButtons) {
               <option value="tags">标签（适合 SDXL 等）</option>
               <option value="prose">自然语言（适合 FLUX 等）</option>
             </select></label>
-            ${dailyMarkup()}
             <details class="studio-card studio-stack" data-field="comfyBindings" hidden>
               <summary>工作流节点设置</summary>
               <label>正面词<select data-field="comfyPositive" data-lock></select></label>
@@ -218,7 +216,7 @@ export function connectionPanel(modelButtons) {
           <details class="studio-card studio-stack">
             <summary>查看 AVS 最近提交的内容</summary><p class="studio-note">这里显示交给浏览器前的内容。插件可能继续修改请求，最终内容以服务端收到的为准。</p>
             <label>查看哪一步<select data-field="requestStage"><option value="vision">视觉提示词</option>
-              <option value="result">场景 JSON</option><option value="image">生图</option></select></label>
+              <option value="image">生图</option></select></label>
             <pre class="studio-prompt-view" data-field="requestPreview"></pre>
           </details>
       </details>
