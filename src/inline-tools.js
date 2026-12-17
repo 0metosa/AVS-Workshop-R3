@@ -1,3 +1,4 @@
+import {artEntries} from './chat-art-records.js';
 import {archiveScope} from './identity.js';
 import {sourceAt} from './scene.js';
 
@@ -149,7 +150,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
     function imageMenu(image,doc,direct=false) {
         const index=indexFor(image,doc),saved=snapshot(index);
         const id=image.dataset?.avsArtId;
-        const entry=saved.message.extra?.avsInlineArt?.find(row=>row?.id===id);
+        const entry=artEntries(context(),saved.index).find(row=>row?.id===id);
         if (!entry || !/^\/?user\/images\/AVS\/avs-[\w-]+\.(png|jpg|jpeg|webp)$/.test(entry.path ?? '')) throw Error('这张正文配图的记录已失效，请重新打开图库。');
         const base=host.location?.href ?? 'http://avs.invalid/';
         const src=image.getAttribute?.('src') || image.src;
@@ -163,7 +164,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
             const {asset,path,swipe}=entry;
             const check=()=>{
                 const ctx=validate(saved);
-                const list=ctx.chat[index].extra?.avsInlineArt?.filter(row=>row?.id===id);
+                const list=artEntries(ctx,index).filter(row=>row?.id===id);
                 if(!asset?.startsWith('image:')||swipe!==saved.swipe||list?.length!==1||list[0].swipe!==swipe||
                     list[0].asset!==asset||list[0].path!==path||!image.isConnected||image.getAttribute('src')!==src||
                     image.dataset.avsArtId!==id||indexFor(image,doc)!==index)
@@ -175,7 +176,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
         const menu=document.createElement('div'),label=document.createElement('p');
         label.textContent=String(entry.label || '正文配图').slice(0,80);menu.append(label);
         for (const [action,caption] of actions) button(menu,caption,()=>{
-            const current=validate(saved),latest=current.chat[index].extra?.avsInlineArt?.find(row=>row.id===entry.id);
+            const current=validate(saved),latest=artEntries(current,index).find(row=>row.id===entry.id);
             if (!latest || latest.asset!==entry.asset || latest.path!==entry.path) throw Error('配图已变化，请重新打开菜单。');
             if(action==='view')return viewPicture(actual.href,latest.label);
             return onImageAction?.({action,entry:latest,messageIndex:index,scope:saved.scope});
@@ -311,7 +312,7 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
                 let placement;
                 try{
                     const saved=snapshot(indexFor(image,doc));
-                    placement=saved.message.extra?.avsInlineArt?.find(e=>e?.id===image.dataset.avsArtId&&e.swipe===saved.swipe);
+                    placement=artEntries(context(),saved.index).find(e=>e?.id===image.dataset.avsArtId&&e.swipe===saved.swipe);
                 }catch{continue;}
                 if(!placement?.asset?.startsWith('image:'))continue;
                 void eligible(placement.asset.slice(6)).then(ok=>{

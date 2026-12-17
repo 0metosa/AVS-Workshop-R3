@@ -1,3 +1,4 @@
+import {artEntries} from './chat-art-records.js';
 import {exportWorkshopArchive,parseWorkshopArchive,importWorkshopArchive,WORKSHOP_BACKUP_LIMIT} from './workshop-transfer.js';
 
 export function storageMarkup(){return `
@@ -46,7 +47,7 @@ export function createStorageView({host,field,library,settings,save,replaceSetti
         }
     }
     function protectedAssets(){
-        return (context().chat??[]).flatMap(message=>(message.extra?.avsInlineArt??[]).map(entry=>entry.asset)).filter(value=>typeof value==='string');
+        const ctx=context();return (ctx.chat??[]).flatMap((_,index)=>artEntries(ctx,index).map(entry=>entry.asset)).filter(value=>typeof value==='string');
     }
     async function autoSweep(){
         const days=Number(settings().storagePreferences?.retentionDays??0);

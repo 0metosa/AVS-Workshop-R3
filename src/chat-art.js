@@ -1,3 +1,4 @@
+import {artEntries,artMetadata,saveArtMetadata} from './chat-art-records.js';
 import {replyReader} from './reply-reading.js';
 import {archiveScope} from './identity.js';
 
@@ -105,10 +106,6 @@ function storyBlocks(html,document,context,message){
     const text=clean(narrative);
     return blocks.filter(row=>clean(row.text)&&text.includes(clean(row.text)));
 }
-function readChatArt(message) {
-    return Array.isArray(message?.extra?.[chatArtKey]) ? message.extra[chatArtKey].filter(entry=>entry && typeof entry.id==='string') : [];
-}
-
 export function createChatArtSaveVerifier(host,ctx,target) {
     if (archiveScope(ctx)!==target.scope) throw Error('聊天已切换，请重新打开插入窗口。');
     const chatId=ctx.chatId || ctx.getCurrentChatId?.();
@@ -230,7 +227,11 @@ function paintStep(host){
 }
 
 export async function persistChatArt(context,target,update,verifySaved,host,progress=()=>{}) {
-    progress('正在保存第 '+target.index+' 楼到聊天…',3);
+    const initial=context();
+    if(archiveScope(initial)!==target.scope||initial.chat[target.index]!==target.message)
+        throw Error('楼层或回复版本已变更，请重新定位。');
+    const meta=artMetadata(host,initial);
+    progress(meta?'正在通过 TauriTavern 保存第 '+target.index+' 楼配图索引…':'兼容模式：正在保存聊天…',3);
     await paintStep(host);
     const current=context();
     const {message,index,scope,swipe,raw,display}=target;
@@ -238,37 +239,43 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
         (message.swipe_id ?? 0)!==swipe || message.extra?.display_text!==display) {
         throw Error('楼层或回复版本已变更，请重新定位。');
     }
-    const old=message.extra, swipeInfo=message.swipe_info?.[swipe], oldSwipe=swipeInfo?.extra;
-    const next=update(readChatArt(message));
-    message.extra={...old,[chatArtKey]:next};
-    if (swipeInfo) swipeInfo.extra={...oldSwipe,[chatArtKey]:next};
-    try {
-        let delayed=false;
+    if(meta){
+        await saveArtMetadata(context,target,meta,update,boundedStep,progress);
+    }else{
+        if(current.chatMetadata?.extensions?.avsInlineArtV1)
+            throw Error('当前宿主无法写入已有的配图索引，请在支持配图索引的 TauriTavern 中操作。');
+        const old=message.extra, swipeInfo=message.swipe_info?.[swipe], oldSwipe=swipeInfo?.extra;
+        const next=update(artEntries(current,index));
+        message.extra={...old,[chatArtKey]:next};
+        if (swipeInfo) swipeInfo.extra={...oldSwipe,[chatArtKey]:next};
         try {
-            await boundedStep('保存聊天',30000,()=>current.saveChat());
-        } catch(error) {
-            if(!error.artTimeout)throw error;
-            // saveChat has no cancellation contract. A late write may still commit.
-            delayed=true;
-            if(!verifySaved)throw Object.assign(error,{chatArtSaveUncertain:true});
-        }
-        if (verifySaved) {
-            progress((delayed?'酒馆保存未返回，':'')+'正在核对第 '+index+' 楼的存档…',4);
-            await paintStep(host);
-            try {await boundedStep('核对聊天存档',16000,()=>verifySaved(next));}
-            catch(error){
-                if(delayed)throw Object.assign(Error('保存聊天超时，写入结果未确认。请稍后重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
-                if(error.artTimeout)throw Object.assign(Error(error.message+'请重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
-                throw error;
+            let delayed=false;
+            try {
+                await boundedStep('保存聊天',30000,()=>current.saveChat());
+            } catch(error) {
+                if(!error.artTimeout)throw error;
+                // saveChat has no cancellation contract. A late write may still commit.
+                delayed=true;
+                if(!verifySaved)throw Object.assign(error,{chatArtSaveUncertain:true});
+            }
+            if (verifySaved) {
+                progress((delayed?'酒馆保存未返回，':'')+'正在核对第 '+index+' 楼的存档…',4);
+                await paintStep(host);
+                try {await boundedStep('核对聊天存档',16000,()=>verifySaved(next));}
+                catch(error){
+                    if(delayed)throw Object.assign(Error('保存聊天超时，写入结果未确认。请稍后重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
+                    if(error.artTimeout)throw Object.assign(Error(error.message+'请重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
+                    throw error;
+                }
             }
         }
-    }
-    catch(error) {
-        if (!error.chatArtSaveUncertain) {
-            if (message.extra?.[chatArtKey]===next) message.extra=old;
-            if (swipeInfo?.extra?.[chatArtKey]===next) swipeInfo.extra=oldSwipe;
+        catch(error) {
+            if (!error.chatArtSaveUncertain) {
+                if (message.extra?.[chatArtKey]===next) message.extra=old;
+                if (swipeInfo?.extra?.[chatArtKey]===next) swipeInfo.extra=oldSwipe;
+            }
+            throw error;
         }
-        throw error;
     }
     const latest=context();
     if (archiveScope(latest)===scope && latest.chat[index]===message &&
@@ -370,15 +377,15 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             if (meta.isSystem || meta.isReasoning || !/^\d+$/.test(String(meta.messageId))) return html;
             const index=Number(meta.messageId);
             if (capture?.index===index) {capture.html=html;return html;}
-            const message=context().chat[index];
-            const entries=readChatArt(message).filter(e=>e.swipe==null||e.swipe===(message?.swipe_id??0));
+            const active=context(),message=active.chat[index];
+            const entries=artEntries(active,index).filter(e=>e.swipe==null||e.swipe===(message?.swipe_id??0));
             return entries.length ? renderChatArt(document,html,entries) : html;
         };
         if (!binding.formatters.has(formatter)) {
             formatter.addHook((html,meta)=>binding.apply?.(html,meta) ?? html,{stage:formatter.stage.AFTER_MARKDOWN,order:100});
             binding.formatters.add(formatter);
             for (const [index,message] of ctx.chat.entries()) {
-                if (!readChatArt(message).length) continue;
+                if (!artEntries(ctx,index).length) continue;
                 const element=document.querySelector('#chat .mes[mesid="'+index+'"]');
                 if (element && !element.querySelector('#curEditTextarea')) {
                     guardChatScroll(host);
@@ -430,7 +437,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
     }
     function refreshAttached() {
         const list=field('chatArtAttached');
-        list.replaceChildren(...readChatArt(target?.message).map(entry=>{
+        list.replaceChildren(...artEntries(context(),target?.index).map(entry=>{
             const row=document.createElement('div'), label=document.createElement('span'), button=document.createElement('button');
             row.className='studio-row';
             label.textContent=String(entry.label || 'AVS 配图');
@@ -507,7 +514,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
         field('chatArtMeter').hidden=true;
-        field('chatArtTitle').textContent=image.label+' · R3.1.2';
+        field('chatArtTitle').textContent=image.label+' · R3.1.3 · '+(artMetadata(host,ctx)?'配图索引':'兼容模式');
         field('chatArtFloor').replaceChildren(...choices.slice().reverse());
         field('chatArtFloor').value=choices.some(option=>option.value===String(image.floor)) ? String(image.floor) : choices.at(-1).value;
         selectFloor();
@@ -547,7 +554,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             const offset=position==='before' ? 0 : position==='after' ? text.length :
                 chatArtCaret(text,field('chatArtText').selectionEnd);
             const anchor=makeChatArtAnchor(blocks,block,offset);
-            const existing=readChatArt(target.message);
+            const existing=artEntries(ctx,target.index);
             if (existing.some(entry=>entry.asset===request.asset && entry.anchor?.text===text &&
                 entry.anchor?.block===block && entry.anchor?.offset===offset)) throw Error('这张图已插入所选位置。');
             progress('正在从图库取图…',1);
@@ -580,7 +587,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         }finally{capture=undefined;}
         const b=parts.findLastIndex(p=>p.text?.trim());
         if(b<0||!valid()||message.mes!==dest.raw)throw Error('没有稳定的插图位置。');
-        if(readChatArt(message).some(e=>e.asset===image.asset))return;
+        if(artEntries(ctx,index).some(e=>e.asset===image.asset))return;
         const anchor=makeChatArtAnchor(parts,b,parts[b].text.length);
         const id=uniqueId(),path=await uploadChatArt(host,ctx,image.blob,id,report);
         if(!valid()||operating||modal()?.open)throw Error('上传后聊天或设置发生变化。');
