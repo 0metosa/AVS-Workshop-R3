@@ -9,6 +9,7 @@ try {
     for(const mode of ['saved','late','unknown','failure','verify','refresh']){
         const message={mes:'原文',extra:{keep:true},swipe_info:[{}]};
         let saves=0,updates=0;
+        const steps=[];
         const ctx={chatId:'test',chat:[message],saveChat:async()=>{
             saves++;
             if(mode==='failure')throw Error('failure');
@@ -19,7 +20,7 @@ try {
             if(mode==='verify')return hang();
             if(mode==='unknown')throw Error('not found');
             assert.deepEqual(entries,[{id:'art'}]);
-        });
+        },undefined,(_,step)=>steps.push(step));
         if(mode==='failure'){
             await assert.rejects(op,/failure/);
             assert.deepEqual(message.extra,{keep:true});
@@ -33,6 +34,7 @@ try {
             assert.deepEqual(message.extra.avsInlineArt,[{id:'art'}]);
             assert.deepEqual(message.swipe_info[0].extra.avsInlineArt,message.extra.avsInlineArt);
         }
+        assert.deepEqual(steps,mode==='failure'?[3]:updates?[3,4,5]:[3,4]);
         assert.equal(saves,1);
         assert.equal(message.mes,'原文');
     }

@@ -217,7 +217,21 @@ async function boundedStep(label,ms,work) {
     } finally {clearTimeout(timer);}
 }
 
+// Let the WebView paint before the host serializes or reads a long chat.
+function paintStep(host){
+    if(!host?.requestAnimationFrame||host.document?.hidden)return;
+    return new Promise(resolve=>{
+        const fallback=setTimeout(resolve,100);
+        host.requestAnimationFrame(()=>host.requestAnimationFrame(()=>{
+            clearTimeout(fallback);
+            resolve();
+        }));
+    });
+}
+
 export async function persistChatArt(context,target,update,verifySaved,host,progress=()=>{}) {
+    progress('正在保存第 '+target.index+' 楼到聊天…',3);
+    await paintStep(host);
     const current=context();
     const {message,index,scope,swipe,raw,display}=target;
     if (archiveScope(current)!==scope || current.chat[index]!==message || message.mes!==raw ||
@@ -229,7 +243,6 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
     message.extra={...old,[chatArtKey]:next};
     if (swipeInfo) swipeInfo.extra={...oldSwipe,[chatArtKey]:next};
     try {
-        progress('正在保存第 '+index+' 楼到聊天…');
         let delayed=false;
         try {
             await boundedStep('保存聊天',30000,()=>current.saveChat());
@@ -240,7 +253,8 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
             if(!verifySaved)throw Object.assign(error,{chatArtSaveUncertain:true});
         }
         if (verifySaved) {
-            progress((delayed?'酒馆保存未返回，':'')+'正在核对第 '+index+' 楼的存档…');
+            progress((delayed?'酒馆保存未返回，':'')+'正在核对第 '+index+' 楼的存档…',4);
+            await paintStep(host);
             try {await boundedStep('核对聊天存档',16000,()=>verifySaved(next));}
             catch(error){
                 if(delayed)throw Object.assign(Error('保存聊天超时，写入结果未确认。请稍后重新加载聊天核对，勿重复插入。'),{chatArtSaveUncertain:true});
@@ -259,7 +273,7 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
     const latest=context();
     if (archiveScope(latest)===scope && latest.chat[index]===message &&
         message.mes===raw && (message.swipe_id ?? 0)===swipe) {
-        progress('已保存，正在刷新第 '+index+' 楼…');
+        progress('已保存，正在刷新第 '+index+' 楼…',5);
         try {
             guardChatScroll(host);
             await boundedStep('刷新楼层',8000,()=>latest.updateMessageBlock(index,message));
@@ -272,7 +286,7 @@ export async function persistChatArt(context,target,update,verifySaved,host,prog
 async function uploadChatArt(host,ctx,blob,id,progress=()=>{}) {
     const format=({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'})[blob?.type];
     if (!format) throw Error('所选图片须为 PNG、JPEG 或 WebP。');
-    progress('正在读取图片…');
+    progress('正在读取图片…',1);
     const image=await boundedStep('读取图片',10000,signal=>new Promise((resolve,reject)=>{
         const reader=new host.FileReader();
         signal.addEventListener('abort',()=>reader.abort(),{once:true});
@@ -282,7 +296,8 @@ async function uploadChatArt(host,ctx,blob,id,progress=()=>{}) {
         reader.readAsDataURL(blob);
     }));
     const filename='avs-'+id;
-    progress('正在上传图片到酒馆…');
+    progress('正在上传图片到酒馆…',2);
+    await paintStep(host);
     const {path}=await boundedStep('上传图片',30000,async signal=>{
         const response=await host.fetch('/api/images/upload',{
             method:'POST',headers:ctx.getRequestHeaders(),credentials:'same-origin',redirect:'error',signal,
@@ -303,7 +318,26 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
     const uncertainTargets=new WeakMap();
     const modal=()=>field('chatArtDialog');
     const status=text=>{field('chatArtStatus').textContent=text;};
-    const progress=text=>status(text+' 可关闭窗口，后台继续。');
+    let started,stepTimer,stepNumber;
+    const elapsed=()=>Math.floor((Date.now()-started)/1000)+' 秒';
+    function showStep(){
+        field('chatArtStep').textContent='保存进度 '+stepNumber+'/6 · 已用 '+elapsed();
+    }
+    function progress(text,step){
+        status(text);
+        field('chatArtInsert').hidden=true;
+        field('chatArtBackground').hidden=false;
+        if(!stepNumber&&step!==1)return; // Moving and removing skip the image steps.
+        stepNumber=step;
+        field('chatArtMeter').hidden=false;
+        field('chatArtProgress').value=step-1;
+        showStep();
+        if(stepTimer===undefined)stepTimer=setInterval(showStep,1000);
+    }
+    function stopTimer(){
+        clearInterval(stepTimer);
+        stepTimer=undefined;
+    }
     const protect=(image,entry,dest)=>boundedStep('标记图库图片',10000,()=>onInserted?.(image,entry,dest));
     const isStory=message=>!!message?.mes?.trim() && !message.is_system && !message.extra?.isSmallSys;
     const unconfirmed=()=>{
@@ -431,12 +465,22 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
     async function perform(action) {
         if (operating || busy()) return;
         operating=true;
+        started=Date.now();
+        stepNumber=0;
+        field('chatArtMeter').hidden=true;
         field('chatArtInsert').disabled=true;
         for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=true;
         let failed=false;
         try {refreshAttached();await action();}
         catch(error) {failed=true;status(error.message);}
         finally {
+            stopTimer();
+            if(stepNumber){
+                if(!failed)field('chatArtProgress').value=6;
+                field('chatArtStep').textContent=(failed?'停在第 '+stepNumber+' 步':'已保存 6/6')+' · 用时 '+elapsed();
+            }
+            field('chatArtBackground').hidden=true;
+            field('chatArtInsert').hidden=!!request.manage;
             operating=false;
             for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition']) field(name).disabled=false;
             field('chatArtInsert').disabled=!blocks[Number(field('chatArtBlock').value)]?.text || !!unconfirmed();
@@ -462,7 +506,8 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         const choices=ctx.chat.flatMap((msg,index)=>isStory(msg) ? [new Option('第 '+index+' 楼 · '+(msg.name || (msg.is_user?'用户':'AI')),String(index))] : []);
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
-        field('chatArtTitle').textContent=image.label;
+        field('chatArtMeter').hidden=true;
+        field('chatArtTitle').textContent=image.label+' · R3.1.2';
         field('chatArtFloor').replaceChildren(...choices.slice().reverse());
         field('chatArtFloor').value=choices.some(option=>option.value===String(image.floor)) ? String(image.floor) : choices.at(-1).value;
         selectFloor();
@@ -471,7 +516,16 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         modal().showModal();
     }
     function bind() {
-        field('chatArtBack').onclick=()=>modal().close();
+        const close=()=>{if(modal().open)modal().close();};
+        field('chatArtBack').onclick=close;
+        field('chatArtBackground').onclick=close;
+        // A navigation skin may forward the X to a disabled Back button.
+        // Close this dialog directly without touching its parent or the save.
+        modal().addEventListener('click',event=>{
+            if(!event.target.closest?.('header [data-av-nav="close"]'))return;
+            event.stopPropagation();
+            close();
+        },true);
         field('chatArtFloor').onchange=()=>{
             try {
                 if (archiveScope(context())!==request.scope) throw Error('聊天已切换，请重新打开插入窗口。');
@@ -496,14 +550,14 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             const existing=readChatArt(target.message);
             if (existing.some(entry=>entry.asset===request.asset && entry.anchor?.text===text &&
                 entry.anchor?.block===block && entry.anchor?.offset===offset)) throw Error('这张图已插入所选位置。');
-            progress('正在从图库取图…');
+            progress('正在从图库取图…',1);
             const id=uniqueId(), blob=await boundedStep('从图库取图',10000,()=>request.load());
             validateTarget();
             const path=await uploadChatArt(host,ctx,blob,id,progress);
             validateTarget();
             const entry={id,asset:request.asset,path,label:request.label,anchor,swipe:target.swipe};
             const warning=await saveEntries(entries=>[...entries,entry]);
-            progress('已写入聊天，正在标记图库图片…');
+            progress('已写入聊天，正在标记图库图片…',6);
             try { await protect(request,entry,target); }
             catch(error) {
                 status('已插入第 '+target.index+' 楼，但图库保护标记未能保存：'+error.message);
@@ -512,7 +566,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
             status(warning||'已插入第 '+target.index+' 楼。');
         });
     }
-    async function appendAutomatic(image,valid){
+    async function appendAutomatic(image,valid,report=()=>{}){
         if(operating||modal()?.open||!valid())throw Error('聊天已变化或正在编辑插图。');
         attach();
         const ctx=context(),index=image.floor,message=ctx.chat[index];
@@ -528,13 +582,16 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if(b<0||!valid()||message.mes!==dest.raw)throw Error('没有稳定的插图位置。');
         if(readChatArt(message).some(e=>e.asset===image.asset))return;
         const anchor=makeChatArtAnchor(parts,b,parts[b].text.length);
-        const id=uniqueId(),path=await uploadChatArt(host,ctx,image.blob,id);
+        const id=uniqueId(),path=await uploadChatArt(host,ctx,image.blob,id,report);
         if(!valid()||operating||modal()?.open)throw Error('上传后聊天或设置发生变化。');
         const entry={id,asset:image.asset,path,label:image.label,anchor,swipe:dest.swipe};
-        try{await persistChatArt(context,dest,rows=>[...rows,entry],createChatArtSaveVerifier(host,ctx,dest),host);}
+        let warning;
+        try{warning=await persistChatArt(context,dest,rows=>[...rows,entry],createChatArtSaveVerifier(host,ctx,dest),host,report);}
         catch(e){if(e.chatArtSaveUncertain)uncertainTargets.set(message,dest);throw e;}
+        report('已写入聊天，正在标记图库图片…',6);
         await protect(image,entry,dest);
+        return warning;
     }
     return {attach,bind,open,appendAutomatic,close(){if (modal()?.open) modal().close();},
-        dispose(){if (registration) registration.apply=undefined;}};
+        dispose(){stopTimer();if (registration) registration.apply=undefined;}};
 }

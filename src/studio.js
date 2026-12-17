@@ -39,7 +39,7 @@ import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {pictureLibrary,historyMatches} from './library.js';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=3.1.2';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -52,7 +52,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js';
+import {createChatArtView} from './chat-art.js?v=3.1.2';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js';
@@ -90,7 +90,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.1';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.2';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -3816,8 +3816,19 @@ export function installStudio(host, owner, kind, css, warm=true) {
             if(permit){
                 autoStatus('第 '+snapshot.source.index+' 楼已保存 '+(i+1)+' 张');
                 if(permit.insert&&permit.valid()){
-                    try{await chatArt.appendAutomatic({floor:snapshot.source.index,label:'剧情插画',asset:'image:'+last.id,blob},permit.valid);}
-                    catch(e){notify('已存图库，插入未确认，请核对原楼层。'+e.message,'warning');}
+                    try{
+                        const warning=await chatArt.appendAutomatic({floor:snapshot.source.index,label:'剧情插画',asset:'image:'+last.id,blob},permit.valid,
+                            (message,step)=>{
+                                const line='自动插图 '+step+'/6 · '+message;
+                                autoStatus(line);
+                                stage(line,step-1,6);
+                            });
+                        autoStatus(warning||'已插入第 '+snapshot.source.index+' 楼。');
+                    }catch(e){
+                        const message='已存图库，请核对原楼层。'+e.message;
+                        autoStatus(message);
+                        notify(message,'warning');
+                    }
                 }
             }
         }

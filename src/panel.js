@@ -688,7 +688,12 @@ export function workshopPanel(samplers) {
           </details>
         </div>
         <footer class="studio-stack">
+          <div data-field="chatArtMeter" hidden>
+            <strong data-field="chatArtStep"></strong>
+            <progress data-field="chatArtProgress" aria-label="正文插图已完成步骤" max="6" value="0" style="display:block;width:100%;height:10px;margin-top:5px;accent-color:#0876c9"></progress>
+          </div>
           <p data-field="chatArtStatus" class="studio-note" role="status"></p>
+          <button type="button" data-field="chatArtBackground" hidden>关闭窗口，后台继续</button>
           <button type="button" class="studio-primary" data-field="chatArtInsert">确认插入</button>
         </footer>
       </dialog>
