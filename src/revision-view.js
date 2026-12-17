@@ -1,5 +1,5 @@
 import {applyRevision, revisionFields, revisionValue, REVISION_GROUPS, REVISION_LIMIT,
-    CAMERA_OPTIONS, cameraChanges, revisionSubjects, singleFields, quickRevision} from './revision.js';
+    CAMERA_OPTIONS, cameraChanges, revisionSubjects, singleFields, quickRevision} from './revision.js?v=315';
 
 export function createRevisionView({document,field,settings,save,cardKey,run,rewrite}) {
     let target,submitting=false;
@@ -102,6 +102,8 @@ export function createRevisionView({document,field,settings,save,cardKey,run,rew
         const fields = revisionFields(options.plan,options.manual,options.kind==='poster');
         if (!fields.length) throw Error('这张图的旧提示词没有分开保存镜头和人物细节。可手动编辑。');
         target = {...options,fields};
+        field('revisionSeedRow').hidden=!!options.quick||options.kind!=='illustration'||!Number.isSafeInteger(options.seed);
+        field('keepSeed').checked=false;
         field('revisionTitle').textContent = options.manual ? '手改后画' : '按要求重写这张';
         field('revisionTarget').textContent = options.label;
         field('revisionDirectionsRow').hidden = options.manual;
@@ -193,7 +195,9 @@ export function createRevisionView({document,field,settings,save,cardKey,run,rew
             }
             panel().close();
             selected.begin?.();
-            await run(async signal=>selected.submit(manual ?? await rewrite(selected,fields,directions,signal),signal));
+            const keepSeed=!field('revisionSeedRow').hidden&&field('keepSeed').checked;
+            const task={...selected,submit:(plan,signal)=>selected.submit(plan,signal,keepSeed)};
+            await run(async signal=>task.submit(manual ?? await rewrite(task,fields,directions,signal),signal));
         } catch(error) { field('revisionError').textContent=error.message; }
         finally {submitting=false;}
     }

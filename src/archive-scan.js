@@ -18,7 +18,7 @@ export function candidates(raw,people,full=false){
         if(!full&&!visual.test(line))continue;
         const text=line.replace(/\s+/g,' ').trim();
         if(!text)continue;
-        const ids=matchingCharacters(people,text);
+        const ids=matchingCharacters(people,text.slice(0,280));
         // Never guess which person a shared description refers to.
         if(ids.length===1)hits.push({id:ids[0],text:text.slice(0,280)});
         if(hits.length>=12)break;
@@ -28,11 +28,15 @@ export function candidates(raw,people,full=false){
 export async function scan({chat,people,mode,cache,valid,progress,checkpoint,signal}){
     const start=mode==='recent'?Math.max(0,chat.length-50):0;
     const signature=JSON.stringify([mode==='full',people.map(p=>[p.id,p.name,p.aliases])]);
-    const rows=cache.signature===signature?cache.rows:[];
+    const rows=cache.signature===signature&&Array.isArray(cache.rows)?cache.rows.slice():[];
     rows.length=chat.length;
-    let changed=0,last=performance.now();
-    for(let i=start;i<chat.length;i++){
+    let changed=0,saved=0,last=performance.now();
+    async function pause(){
+        if(changed>saved&&valid())await checkpoint({signature,rows});
         signal.throwIfAborted();
+    }
+    for(let i=start;i<chat.length;i++){
+        if(signal.aborted)await pause();
         const msg=chat[i],raw=msg&&!msg.is_system&&!msg.extra?.isSmallSys?String(msg.mes??''):'';
         const hash=await fingerprint(JSON.stringify([msg?.swipe_id,raw]));
         if(rows[i]?.hash!==hash){
@@ -42,17 +46,19 @@ export async function scan({chat,people,mode,cache,valid,progress,checkpoint,sig
         if(performance.now()-last>12||i===chat.length-1){
             await new Promise(resolve=>setTimeout(resolve,0));
             if(!valid())throw Error('聊天已变化，已停止扫楼。');
-            signal.throwIfAborted();
+            if(signal.aborted)await pause();
             progress(i+1,chat.length,changed);
             last=performance.now();
         }
-        if(changed&&changed%150===0&&rows[i]?.checkpoint!==true){
-            rows[i].checkpoint=true;
+        if(changed-saved>=150&&i+1<chat.length){
+            if(!valid())throw Error('聊天已切换。');
+            saved=changed;
             await checkpoint({signature,rows});
         }
     }
+    signal.throwIfAborted();
     if(!valid())throw Error('聊天已切换。');
-    await checkpoint({signature,rows});
+    if(changed||cache.rows?.length!==rows.length)await checkpoint({signature,rows});
     return {changed,rows,start};
 }
 async function fingerprint(value){

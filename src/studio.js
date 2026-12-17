@@ -32,15 +32,16 @@ import {SHOT_FIELDS, SHOT_ROLE_FIELDS, SHOT_ACTION_FIELDS, SHOT_SIDES, SHOT_DEPT
 import {NAI_REFERENCE_DEFAULTS, prepareNaiPortrait,prepareNaiReference} from './nai-reference.js';
 import {archiveScope} from './identity.js';
 import {FANDOM_WORK_TYPES, adaptedDrawingCard, configuredFandomWorks, fandomCardKey, mergeFandomLooks, readDrawingCanon, scopeFandom} from './fandom.js';
-import {sourceAt, prose, optionalLooks, priorContext, withPassage, passageKey} from './scene.js';
+import {sourceAt, prose, optionalLooks, priorContext, withPassage, passageKey} from './scene.js?v=315';
 import {createPassagePicker} from './passage-picker.js';
 import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=315';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
+import {createProfiles} from './profiles.js';
 import {thumbnailView} from './thumbnail-view.js';
 import {pictureLibrary,historyMatches} from './library.js?v=315';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=3.1.4';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=3.1.5';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -53,7 +54,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js?v=3.1.4';
+import {createChatArtView} from './chat-art.js?v=3.1.5';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
@@ -63,10 +64,10 @@ import {createWorkQueueView} from './work-queue-view.js';
 import {direct,gate,remember} from './lite-policy.js';
 import {shouldIllustrate} from './api.js?v=315';
 import {createAutomaticDrawing} from './automatic-drawing.js';
-import {createStorageView} from './storage-view.js?v=3.1.4';
+import {createStorageView} from './storage-view.js?v=3.1.5';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
 import {applyComfyProfile,captureCurrentComfyProfile} from './comfy-profiles.js';
-import {createInlineTools} from './inline-tools.js?v=3.1.4';
+import {createInlineTools} from './inline-tools.js?v=3.1.5';
 import {createImageEditor} from './image-editor.js';
 import {makeInpaintRequest,inpaintSupport,prepareEditInstruction} from './inpaint.js';
 import {createNaiVibeStore,prepareNaiVibes,applyNaiVibes,assertNaiVibeCompatible} from './nai-vibe.js';
@@ -86,12 +87,12 @@ import {styleImagePreference,wantsStyleImage} from './request-style-trace.js';
 import {creationReadiness} from './creation-readiness.js';
 import {createWorkspaceLayout} from './workspace-layout.js';
 
-import {chooseNames,momentReceipt,momentLabel} from './moment.js';
+import {chooseNames,momentReceipt,momentLabel} from './moment.js?v=315';
 import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.4';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.5';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -378,7 +379,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     const portraitView=createPortraitView({host,field,library:pictures,
         isOpen:()=>!!dialog?.open&&activePage==='poster'&&!disposed,pending:()=>illustrationStore.list(),openTasks:()=>go('tasks'),scope:()=>archiveScope(context()),person:()=>text('posterPerson'),busy:()=>!!job,
         run,uniqueId,status:setStatus,environmentKey:portraitEnvironmentKey,temporaryStyleKey:()=>borrowedStyle.keyFor('poster'),templates:()=>settings().portraitTemplates??[],saveTemplates:list=>{settings().portraitTemplates=list;save();},confirm:feedback.confirm,download:downloadBlob,
-        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{const bridge=host.__AVS_V4_BRIDGE__;return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
+        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{const bridge=profiles.external(context());return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
         onAnalyze:analyzePortraitProject,onPrepare:preparePortraitProject,
         onGenerate:(prepared,signal)=>drawPoster(signal,undefined,prepared.plan,prepared)});
     const artworkReview=async(row,signal)=>{
@@ -731,6 +732,15 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if(typeof syncNaiAdjustmentUI==='function')syncNaiAdjustmentUI();
         if(artistDraftImportedRecipe || artistImportBatch) {try {showArtistImport();}catch(error){field('artistImportStatus').textContent=error.message;}}
     }
+    function attachVisionRetry(connection){
+        const retryScope=archiveScope(context());
+        connection.visionRetryLimit=settings().visionRetryLimit??'5';
+        Object.defineProperties(connection,{
+            visionValid:{value:()=>!disposed&&archiveScope(context())===retryScope},
+            onVisionRetry:{value:message=>{if(!disposed&&dialog?.open)stage(message);}}
+        });
+
+    }
     function readConnections({vision = false, image = false, persist = false, task} = {}) {
         const stored = settings();
         const connection = Object.fromEntries(Object.keys(defaults).map(key => [key, text(key)]));
@@ -790,10 +800,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         }
         connection.naiModel = selectedNaiModel();
         connection.naiReference = readNaiReference();
-        const retryScope=archiveScope(context());
-        connection.visionRetryLimit=settings().visionRetryLimit??'5';
-        connection.visionValid=()=>!disposed&&archiveScope(context())===retryScope;
-        connection.onVisionRetry=message=>{if(!disposed&&dialog?.open)stage(message);};
+        attachVisionRetry(connection);
         if(connection.imageProtocol==='nai' && typeof currentNaiAdvanced==='function')connection.naiAdvanced=currentNaiAdvanced();
         connection.naiReferenceRelay=connection.imageProtocol==='nai' && other && naiRelayApproved(sourceImageBase,connection);
         connection.referenceSettings=referenceSnapshot(selectedDrawingStyle(),connection);
@@ -1850,12 +1857,13 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if(selected)portraitView.availability();
     }
     async function readPosterArchive(id) {
-        const bridge = host.__AVS_V4_BRIDGE__;
+        const originalBridge=profiles.external(context());
+        const bridge=originalBridge??await profiles.read(context());
         if (typeof bridge?.fullInspector!=='function') throw Error('请先启用配套的 AVS 角色视觉档案。');
         const origin=posterOrigin(context());
         const summary=await bridge.fullInspector(id);
         posterOrigin(context(),origin);
-        if(bridge!==host.__AVS_V4_BRIDGE__)throw Error('档案实例已更换，请重新选择角色。');
+        if(originalBridge!==profiles.external(context()))throw Error('档案实例已更换，请重新选择角色。');
         if(id)verifyPosterSelection(summary,id);
         return summary;
     }
@@ -1919,7 +1927,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const revisable=!!row?.id && !!row?.plan && !row.regionEdit && !row.poster && !!originalHistorySource(row);
             field('swapPreview').hidden=!canSwap(row);
             field('pairPreview').hidden=!row?.parentId||!canSwap(row);
-            field('previewAI').hidden=!revisable || !row?.requestPlan?.shot;
+            field('previewAI').hidden=!revisable;
             field('previewCamera').hidden=!revisable || !row?.requestPlan?.shot;
             field('previewSingle').hidden=!revisable || !(row?.requestPlan?.base||row?.plan?.base);
             field('redrawPreview').textContent=row?.regionEdit?'继续局部修图':'重画这张';
@@ -2088,7 +2096,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         field('redrawHistory').hidden = !editable && !posterRedraw;
         field('redrawHistory').textContent=row?.regionEdit?'继续局部修图':'原词重画';
         field('manualRevision').hidden = !posterRedraw;
-        field('aiRevision').hidden = !(editable || posterRedraw) || !row.requestPlan?.shot;
+        field('aiRevision').hidden = !(editable || posterRedraw);
         const quick=!!row?.id && editable && !row.regionEdit && !row.poster;
         field('historyCamera').hidden=!quick || !row?.requestPlan?.shot;
         field('historySingle').hidden=!quick || !(row?.requestPlan?.base||row?.plan?.base);
@@ -2099,17 +2107,18 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (row) writeImageDetails(row,field('metadataValues'),field('metadataPrompt'));
     }
     function openHistoryRevision(manual,quick,row=detail) {
+        if(row?.imageProtocol==='nai'||row?.imageProvider==='official')throw Error('此版本已停用 NovelAI 生图。');
         const plan=row?.requestPlan?.base ? row.requestPlan : row?.plan;
         if (!plan) throw Error('这张图片没有可编辑的提示词。');
         const scope=archiveScope(context());
         const valid = () => scope===archiveScope(context()) && (!row.scope||row.scope===scope) && (!row.cardKey||row.cardKey===fandomCardKey(context())) &&
             (row.poster ? row.poster.scope===scope : !!originalHistorySource(row));
         if (!valid()) throw Error('请先打开此图片所属的原聊天。');
-        revisions.open({plan,manual,quick,kind:row.poster?'poster':'illustration',label:row.title || pictureSourceLabel(row),valid,
+        revisions.open({plan,manual,quick,seed:row.seed,kind:row.poster?'poster':'illustration',label:row.title || pictureSourceLabel(row),valid,
             useOriginalStyle:true,artistString:row.requestStyle?.artist,imageProtocol:row.imageProtocol,
             imageModel:row.model,naiModel:row.naiFormat ?? row.naiModel,openaiReferenceMode:row.openaiCompatibilityMode,
             begin:()=>field('imageLibrary').close(),
-            submit:async (revised,signal)=>{
+            submit:async (revised,signal,keepSeed=false)=>{
                 if (!valid()) throw Error('原聊天已切换，请重新选择。');
                 if (row.poster) {
                     field('imageLibrary').close();
@@ -2117,7 +2126,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
                     return drawPoster(signal,row,revised);
                 }
                 const source=openHistorySource(row);
-                return illustrate(signal,{previous:row,source,revision:revised});
+                return illustrate(signal,{previous:row,source,revision:revised,keepSeed});
             }});
     }
     function writeImageDetails(row,values,prompt) {
@@ -2182,7 +2191,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         prompt.textContent=prompts.join('\n');
     }
     const snippets=new WeakMap();
-    let lastFloors;
+    let lastFloors,floorsReady;
     async function refresh(reset = false) {
         if (!dialog?.open) return;
         schedulePreparation();
@@ -2548,6 +2557,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     }
     function loadHistory() {
         if (!detail?.plan) return;
+        if(detail.imageProtocol==='nai'||detail.imageProvider==='official')throw Error('旧版 NovelAI 图片仅供查看。');
         const source = openHistorySource(detail);
         const {model, plan, draw, seed} = detail;
         const historicalPlan=historyArtistPlan(detail);
@@ -2902,7 +2912,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         signal.throwIfAborted();
         if (!matches(source)) throw Error('原楼层已变更，请重新选择。');
         stage('等待视觉模型编译提示词');
-        const plan = await planScene({...connection,planningDraw,referenceStyle:!!style?.reference,referenceDrawing:style},
+        const plan = await planScene({...connection,visionValid:connection.visionValid,onVisionRetry:connection.onVisionRetry,planningDraw,referenceStyle:!!style?.reference,referenceDrawing:style},
             connection.visionKey,source,looks,signal,brief);
         if (!matches(source)) throw Error('原楼层已变更，请重新选择。');
         return plan;
@@ -2926,7 +2936,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             status.hidden = false;
         };
         const [canon,looks] = await Promise.all([readDrawingCanon(ctx,owner,source,signal),
-            optionalLooks(host.__AVS_V4_BRIDGE__,source,{},checked('useArchive'),undefined,brief,reportArchive)]);
+            optionalLooks(profiles.external(ctx)??(checked('useArchive')?await profiles.read(ctx):null),source,{},checked('useArchive'),undefined,brief,reportArchive)]);
         source.cardCanon = canon;
         if (!matches(source)) throw Error('原楼层已变更，请重新选择。');
         signal.throwIfAborted();
@@ -3016,6 +3026,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         connection.preparedVibes=record.preparedVibes ?? null;
         connection.referenceSettings=referenceState?.referenceSettings ? structuredClone(referenceState.referenceSettings) : undefined;
         const imageProtocol = record.imageProtocol || 'nai';
+        if(imageProtocol==='nai')throw Error('已停用 NovelAI 生图，旧图仍可查看。');
         const imageProvider = record.imageProvider || 'official';
         if (imageProtocol==='comfy') {
             endpoint(connection.comfyBase,IMAGE_PATHS.comfy);
@@ -3100,7 +3111,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         signal.throwIfAborted();
         if (!matches(source)) throw Error('原楼层已变更。');
         stage('规划 '+spec.count+' 格漫画');
-        const plan = await planComic({...connection,planningDraw:readDraw(),referenceStyle:!!style?.reference,referenceDrawing:style},connection.visionKey,input,looks,spec,signal);
+        const plan = await planComic({...connection,visionValid:connection.visionValid,onVisionRetry:connection.onVisionRetry,planningDraw:readDraw(),referenceStyle:!!style?.reference,referenceDrawing:style},connection.visionKey,input,looks,spec,signal);
         if (!matches(source)) throw Error('原楼层已变更。');
         return plan;
     }
@@ -3270,7 +3281,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
                     const detail=await referenceRegionDetails(host,blob,ref.regions);if(detail)images.push({id:ref.id,detail:true,url:detail});
                 }
             }
-            const result=await extractPortraitReferences({...connection,portraitBrief:design.brief},batch,images,signal);signal.throwIfAborted();
+            const result=await extractPortraitReferences({...connection,visionValid:connection.visionValid,onVisionRetry:connection.onVisionRetry,portraitBrief:design.brief},batch,images,signal);signal.throwIfAborted();
             if(!isCurrent())throw Error('角色聊天已切换，旧分析未写入新角色。');observations.push(...result);await onProgress(result);
         }
         stage('统一人物、造型、镜头、空间与光影');
@@ -3420,7 +3431,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         else delete connection.referenceImageHash;
         return connection;
     }
-    async function illustrate(signal, {edited = false, previous = null, recipeComparison = false, source = sceneSelection(), brief, revision, restyle} = {}) {
+    async function illustrate(signal, {edited = false, previous = null, recipeComparison = false, source = sceneSelection(), brief, revision, restyle, keepSeed=false} = {}) {
         if (previous) {
             if (previous.source !== source.key || previous.text !== source.text) throw Error('原回复已切换，请从原楼层的历史重画。');
             if (previous.identityImages?.length && !previous.requestPlan) {
@@ -3435,7 +3446,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             recipeComparison ? selectedDrawingStyle() : selectedDrawingStyle('illustration',connection);
         if (useDraft && !previous && !recipeComparison) applyDraftReference(connection,selectedStyle);
         if (recipeComparison && !comparableRecipe(previous,connection)) throw Error('对照需要与原图相同的生图线路和模型。');
-        let draw = previous && !recipeComparison ? {...previous.draw,seed:null,count:1} : readDraw();
+        let draw = previous && !recipeComparison ? {...previous.draw,seed:keepSeed?previous.seed:null,count:1} : readDraw();
         if (recipeComparison) draw = {...draw,seed:previous.seed ?? null,count:1};
         validateImageConnection(connection);
         requireCreationArtist(connection,selectedStyle);
@@ -3472,7 +3483,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const preparedRequests=[],reviews=[];
         const moment=source.moment??previous?.moment??(edited?draftAnchor?.moment:undefined);
         for(let i=0;i<draw.count;i++){
-            const seed=draw.seed==null?'':(draw.seed+i)%4294967296;
+            const seed=draw.seed==null?'':keepSeed?draw.seed:(draw.seed+i)%4294967296;
             const request=await prepareImageRequest(connection,plan,style,{...draw,seed},references,reference,signal);
             const prior=previous?.promptReview;
             if(restyle){
@@ -3504,7 +3515,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
                 const i=completed;
                 nextSignal.throwIfAborted();
                 if (!valid()) throw Error('原楼层已变更，剩余图片已停止。');
-                const seed = draw.seed == null ? '' : (draw.seed + i) % 4294967296;
+                const seed = draw.seed == null ? '' : keepSeed ? draw.seed : (draw.seed + i) % 4294967296;
                 const request = pending ??= preparedRequests[completed];
                 const {model} = request;
                 const pictureId=uniqueId();
@@ -3678,6 +3689,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     }
     function jobConnection(snapshot) {
         const connection=structuredClone(snapshot.connection), p=connection.imageProtocol;
+        attachVisionRetry(connection);
         for (const kind of keyKinds) if (!connection[kind+'Key']) connection[kind+'Key']=readKey(kind,connection[kind+'Base'] || '',generationCategory(connection)==='nai'?'nai':'other');
         const keyKind=p==='comfy'||nativeProtocols.includes(p)?p:connection.imageProvider==='other'?'other':'nai';
         connection.imageKey=connection.imageKey || connection[keyKind+'Key'];
@@ -3985,6 +3997,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (job || dialog?.open) throw Error('请先完成或关闭正在编辑的任务。');
         const result=open();
         if (!result.ok) throw Error(result.error);
+        await floorsReady;
         validate();
         if (![...field('floor').options].some(option=>option.value===String(index))) throw Error('原楼层已失效，请重新选择。');
         closePassagePicker();comicPicker.close();
@@ -4005,6 +4018,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
     async function selectInlineDrawing({index,passage,queue,source:origin}) {
         if (job) throw Error('请等待当前任务完成后再选择新的正文。');
         const result=open();if (!result.ok) throw Error(result.error);
+        await floorsReady;
+        if(!dialog?.open||!matches(origin))throw Error('打开工坊时聊天或回复版本已变化，请重新选择正文。');
         field('mode').value='scene';field('floor').value=String(index);await refresh();
         const current=sourceAt(context(),index);
         if(!sameFloor(current,origin))throw Error('打开工坊时聊天或回复版本已变化，请重新选择正文。');
@@ -4091,8 +4106,12 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const result=open();if (!result.ok) throw Error(result.error);
         if (action==='remove'||action==='move') return chatArt.open({manage:true,label:entry.label || '正文配图',asset:entry.asset,floor:messageIndex,
             load:()=>{throw Error('请从图库选择原图后再插入。');}});
+        const inlineScope=archiveScope(context());
+        await floorsReady;
+        if(!dialog?.open||archiveScope(context())!==inlineScope)return;
         if (!entry.asset?.startsWith('image:')) {go('gallery');field('openComicLibrary').click();return;}
         const row=await pictures.getImage(entry.asset.slice(6));
+        if(!dialog?.open||archiveScope(context())!==inlineScope)return;
         if (!row?.blob) throw Error('这张图的本机原图已不存在，可从正文查看服务器图片。');
         detail=row;
         if (action==='redraw') {
@@ -4147,6 +4166,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             if(generationCategories) {
                 captureCurrentCategory();
                 const target=generationCategory(connection);
+                if(target==='nai')throw Error('此版本已停用 NovelAI 生图。');
                 restoreGenerationCategory(selectGenerationCategory(generationCategories,target,defaults,
                     target==='nai'?{naiService:connection.imageProvider==='official'?'official':'relay'}:{}));
             }
@@ -4233,6 +4253,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         showTaskPreset();showComfyWorkflow(stored.comfyWorkflow);comfyProfiles?.refresh();styleProfiles?.refresh();queueView?.refresh();
         automatic?.settingsChanged();void vibeView?.refresh();comicView.invalidate();void refresh(true);
     }
+    const profiles=createProfiles({host,field,context,downloadBlob});
     function initializeInlineTools() {
         if(inlineTools||disposed||!document.body)return;
         inlineTools=createInlineTools({host,context,latestInReply,onSwap:swapStyle,
@@ -4677,6 +4698,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         comicView.bind();
         comicHistory.bind();
         chatArt.bind();
+        profiles.bind();
         action('galleryTasks',()=>go('tasks'));
         action('resumePictureWork',()=>openHistoryRevision(true));
         action('resumePosterWork',resumePosterWork);
@@ -4960,7 +4982,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
                 navigation.entry(options?.openingPoster===true);
                 dialog.showModal();
                 if(activePage==='tasks')void illustrationStore.render();
-                refresh();
+                floorsReady=refresh();
                 if (!options?.openingPoster && activePage==='poster') void refreshPoster();
             }
             return {ok:true};
@@ -5008,7 +5030,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         close() { if (dialog?.open) dialog.close(); },
         dispose() {
             if (disposed) return;
-            disposed = true; navigation?.reset(); job?.abort('user'); observer?.disconnect(); workspaceLayout.dispose();feedback.dispose();portraitView.dispose();recent.dispose();stylePicker.clear();promptReview.dispose();
+            disposed = true; profiles.dispose(); navigation?.reset(); job?.abort('user'); observer?.disconnect(); workspaceLayout.dispose();feedback.dispose();portraitView.dispose();recent.dispose();stylePicker.clear();promptReview.dispose();
             for (const remove of listeners) remove();
             if (previewUrl) URL.revokeObjectURL(previewUrl);
             if (posterUrl) URL.revokeObjectURL(posterUrl);

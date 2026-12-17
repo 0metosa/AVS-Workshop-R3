@@ -1,4 +1,4 @@
-import {artEntries} from './chat-art-records.js?v=3.1.4';
+import {artEntries} from './chat-art-records.js?v=3.1.5';
 import {archiveScope} from './identity.js';
 import {sourceAt} from './scene.js';
 
@@ -287,10 +287,10 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
             doc.removeEventListener('load',schedule,true);localObserver?.disconnect();localStyle?.remove();
         });
     }
-    function decorate(doc) {
+    function decorate(doc,images=doc.querySelectorAll?.('img[data-avs-art-id]')??[]) {
         // ST's message sanitizer prefixes CSS classes with "custom-". The
         // saved image ID survives; imageMenu still verifies chat, ID and path.
-        for (const image of doc.querySelectorAll?.('img[data-avs-art-id]') ?? []) {
+        for (const image of images) {
             const known=decorations.get(image);
             if(known?.frame===image.parentNode)continue;
             if(known){known.frame.onclick=known.more.onclick=null;if(known.swap)known.swap.onclick=null;known.frame.remove();decorations.delete(image);}
@@ -331,15 +331,23 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
             }
         }
     }
+    const dirty=new Set();
+    let fullScan=true;
     function scan() {
         scanPending=false;if(disposed)return;
         if(floorBar&&!floorBar.isConnected)removeBar();
         for(const [image,{more,frame,swap}]of decorations)if(image.isConnected===false){if(swap)swap.onclick=null;frame.onclick=more.onclick=null;decorations.delete(image);}
-        decorate(document);
+        const all=fullScan;fullScan=false;
+        if(all)decorate(document);
+        else for(const image of dirty){
+            if(image.isConnected)decorate(image.ownerDocument,[image]);
+        }
+        dirty.clear();
         for (const [frame,record] of frames) {
             let current;try{current=frame.contentDocument;}catch{}
             if(frame.isConnected===false || current!==record.document){documents.get(record.document)?.();documents.delete(record.document);frame.removeEventListener('load',record.load);frames.delete(frame);}
         }
+        if(!all)return;
         for (const frame of document.querySelectorAll?.('#chat iframe') ?? []) {
             if (frame.closest?.('[hidden],[aria-hidden="true"]')) continue;
             let child;try{child=frame.contentDocument;if(!child?.body)continue;void child.location?.href;}catch{continue;}
@@ -351,17 +359,18 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
     }
     function changed(records){
         for(const record of records){
-            for(const list of [record.addedNodes,record.removedNodes]){
-                for(const node of list){
-                    if(node.nodeType!==1)continue;
-                    if(node.matches('iframe,img[data-avs-art-id],.mes,.avs-inline-image-tools')||
-                        node.querySelector('iframe,img[data-avs-art-id],.mes'))return schedule();
-                }
+            for(const node of [...record.addedNodes,...record.removedNodes]){
+                if(node.nodeType!==1)continue;
+                if(node.matches('iframe')||node.querySelector('iframe'))return schedule();
+                if(node.matches('img[data-avs-art-id]'))dirty.add(node);
+                for(const image of node.querySelectorAll('img[data-avs-art-id]'))dirty.add(image);
             }
         }
+        if(dirty.size)schedule(null,true);
     }
-    function schedule(event) {
+    function schedule(event,partial=false) {
         if(event?.type==='load'&&event.target?.tagName!=='IFRAME')return;
+        if(!partial)fullScan=true;
         if(scanPending||disposed)return;scanPending=true;
         if(host.requestAnimationFrame&&!document.hidden)host.requestAnimationFrame(scan);
         else host.setTimeout(scan,50);
@@ -381,6 +390,6 @@ export function createInlineTools({host,context,onSelect,onFloor,onImageAction,l
             for(const remove of documents.values())remove();documents.clear();
             for(const [frame,{load}]of frames)frame.removeEventListener('load',load);frames.clear();
             for(const [image,{frame,more,swap}]of decorations){if(swap)swap.onclick=null;frame.onclick=null;more.onclick=null;if(image.parentNode===frame&&frame.parentNode)frame.parentNode.insertBefore(image,frame);frame.remove();}
-            decorations.clear();
+            dirty.clear();decorations.clear();
         }};
 }

@@ -38,7 +38,7 @@ export function momentReceipt(source,looks=[],enabled=true){
 export function momentLabel(source,receipt=source?.moment){
     if(!source?.passage || !receipt)return '';
     const ranges=receipt.ranges.map(v=>(v.start+1)+'–'+v.end).join('、');
-    const people=receipt.people.map(p=>p.name+'（第 '+p.floor+' 楼，编号 '+p.id.slice(-6)+'）'+(p.confirmedAs?' · 已选“'+p.confirmedAs.join('、')+'”':'')).join('、');
+    const people=receipt.people.map(p=>p.name+'（'+(p.floor===-1?'本机补充':'第 '+p.floor+' 楼')+'，编号 '+p.id.slice(-6)+'）'+(p.confirmedAs?' · 已选“'+p.confirmedAs.join('、')+'”':'')).join('、');
     const prior=source.earlierInReply?.trim();
     return ['第 '+receipt.floor+' 楼 · 回复 '+(receipt.swipe+1)+' · 位置 '+ranges,
         '画这段　'+source.selectedText.slice(0,160)+(source.selectedText.length>160?'…':''),

@@ -6,7 +6,7 @@ export const REVISION_GROUPS = {
 };
 
 export function revisionFields(plan, manual = false, poster = false) {
-    if (!plan?.shot) return manual ? [
+    if (!plan?.shot) return plan?.base && Array.isArray(plan.characters) ? [
         {group:'raw',path:'base',label:'场景正面词'},{group:'raw',path:'negative',label:'场景负面词'},
         ...plan.characters.flatMap((role,index)=>['positive','negative'].map(key=>({group:'raw',path:'characters.'+index+'.'+key,
             label:(role.label || '人物 '+(index+1))+(key==='positive'?'正面词':'负面词')})))

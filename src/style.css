@@ -1953,3 +1953,13 @@ html:has(:is(#avs-illustration-studio[open],#avs-mascot-v4-root .dialog[open],#a
 #avs-illustration-studio .studio-brand-header{min-height:48px!important;padding:4px 10px!important}
 #avs-illustration-studio .avs-emblem,#avs-illustration-studio .avs-release{display:none!important}
 }
+dialog.avs-local-profiles{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(94vw,580px);height:fit-content;max-height:86dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #bdcfde;border-radius:18px;padding:16px;background:#f8fbff;color:#193249;font:15px/1.5 system-ui}
+.avs-local-profiles::backdrop{background:#081d3588}
+.avs-local-profiles :is(header,div){display:flex;align-items:center;gap:10px;justify-content:space-between}
+.avs-local-profiles header{position:sticky;top:-16px;padding:10px 0;background:#f8fbff;z-index:1}
+.avs-local-profiles :is(input:not([type=checkbox]),select,button,textarea){font:inherit;box-sizing:border-box;min-width:0;max-width:100%;padding:8px;border-radius:10px;border:1px solid #cedde8;background:white;color:#193249;min-height:44px;margin:4px 0}
+.avs-local-profiles :is(select,textarea,label){display:block;width:100%}
+.avs-local-profiles button{background:#1064ae;color:white;flex-shrink:0}
+.avs-local-profiles [data-p=hits] button{text-align:left;background:#e9f2fc;color:#193249;width:100%;overflow-wrap:anywhere}
+.avs-local-profiles [data-p=facts]{max-height:22dvh;overflow:auto;overflow-wrap:anywhere}
+.avs-local-profiles [hidden]{display:none!important}

@@ -226,6 +226,10 @@ export async function optionalLooks(bridge, source, bindings = {}, useArchive = 
 
 export function priorContext(ctx, index, count) {
     if (!count) return [];
-    return ctx.chat.slice(0, index).map(m => prose(m,ctx)).filter(Boolean).slice(-count)
-        .map(text => text.slice(-1800));
+    const result=[];
+    for(let i=Math.min(index,ctx.chat.length)-1;i>=0&&result.length<count;i--){
+        const text=prose(ctx.chat[i],ctx);
+        if(text)result.push(text.slice(-1800));
+    }
+    return result.reverse();
 }

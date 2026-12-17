@@ -1,4 +1,4 @@
-import {artEntries} from './chat-art-records.js?v=3.1.4';
+import {artEntries} from './chat-art-records.js?v=3.1.5';
 import {exportWorkshopArchive,parseWorkshopArchive,importWorkshopArchive,WORKSHOP_BACKUP_LIMIT} from './workshop-transfer.js';
 
 export function storageMarkup(){return `

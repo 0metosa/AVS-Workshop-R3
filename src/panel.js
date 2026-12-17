@@ -143,7 +143,7 @@ export function workshopPanel(samplers) {
       </div>
       <p class="studio-note" data-field="archiveStatus" role="status" hidden></p>
       
-      <section data-page="draw"><div class="studio-page-head avs-section-title"><h3>剧情插画</h3><p class="studio-note">选好正文，确认后出图</p></div><div class="studio-group studio-stack avs-create-form">
+      <section data-page="draw"><div class="studio-page-head avs-section-title"><h3>剧情插画</h3><p class="studio-note">选好正文，确认后出图</p></div><div class="studio-group studio-stack avs-create-form"><button type="button" data-field="profilesOpen">角色视觉档案</button>
           <div class="studio-grid studio-grid-compact">
             <label>绘图方式<select data-field="mode" data-lock><option value="scene">AI 楼层配图</option><option value="manual">手写提示词</option></select></label>
             <label data-field="floorGroup">目标楼层<select data-field="floor" data-lock></select></label>
@@ -709,6 +709,7 @@ export function workshopPanel(samplers) {
           <label data-field="revisionDirectionsRow">这张图怎么改<textarea data-field="revisionDirections" rows="3"
             maxlength="${REVISION_LIMIT}" placeholder="例如镜头拉远，露出人物全身"></textarea></label>
           <div class="studio-stack" data-field="revisionFields" hidden></div>
+          <label class="studio-check" data-field="revisionSeedRow" hidden><input type="checkbox" data-field="keepSeed">沿用这张图的种子</label>
           <label>应用范围<select data-field="revisionScope">
             <option value="once">仅本次使用</option><option value="card">记住本卡</option><option value="recipe">另存修改配方</option>
           </select></label>
