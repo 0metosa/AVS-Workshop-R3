@@ -22,7 +22,7 @@ import {prepareIdentityRoles} from './identity.js';
 import {fandomResponse} from './fandom.js';
 import {renderShot} from './shots.js';
 import {preciseReferenceParameters} from './nai-reference.js';
-import {readPromptCompletion, parsePromptObject, sceneInstruction, normalizeScenePlan, readDrawBrief, repairDefaultIllustration} from './planning.js?v=315';
+import {readPromptCompletion, parsePromptObject, sceneInstruction, normalizeScenePlan, readDrawBrief, repairDefaultIllustration} from './planning.js?v=317';
 import {composePoster, POSTER_BRIEF_LIMIT} from './poster.js';
 import {taskPresetText} from './task-presets.js';
 import {buildTaskKnowledge} from './task-knowledge.js';
@@ -233,7 +233,7 @@ async function request(url, key, body, signal, read, protocol) {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
 }
 
-import {visionRetry} from './vision-retry.js';
+import {visionRetry} from './vision-retry.js?v=317';
 async function jsonChat(config, key, system, content, signal, validate, task) {
     // Image observation has its own contract. Scene presets and their sampling
     // cannot quietly turn reference analysis into creative restyling.
@@ -250,11 +250,24 @@ async function jsonChat(config, key, system, content, signal, validate, task) {
     ]};
     const address=endpoint(config.visionBase,'/chat/completions');
     config.onRequest?.('vision','/chat/completions',body,knowledge.receipt);
-    return visionRetry(()=>request(address, key, body, signal, async r => {
-        const reply=await readPromptCompletion(r, error => serviceError(null,error,key));
-        try {return parsePromptObject(reply,validate);}
-        catch(error){error.invalidVisionOutput=true;throw error;}
-    }),{signal,limit:config.visionRetryLimit,notify:config.onVisionRetry,valid:config.visionValid});
+    let objectMode=false,unsupported=false;
+    const decode=async r=>{
+        const reply=await readPromptCompletion(r,e=>serviceError(null,e,key));
+        try{return parsePromptObject(reply,validate);}
+        catch(error){error.invalidVisionOutput=true;objectMode=true;throw error;}
+    };
+    return visionRetry(async attempt=>{
+        const structured=attempt>0&&objectMode&&!unsupported&&!body.response_format;
+        const payload=structured?{...body,response_format:{type:'json_object'}}:body;
+        try{return await request(address,key,payload,signal,decode);}
+        catch(error){
+            if(!structured||![400,422].includes(error.status)||!/response.format|json.object|structured.output/i.test(error.message))throw error;
+            unsupported=true;
+            signal?.throwIfAborted();
+            if(config.visionValid&&!config.visionValid())throw Error('聊天已切换，已停止重试。');
+            return request(address,key,body,signal,decode);
+        }
+    },{signal,limit:config.visionRetryLimit,notify:config.onVisionRetry,valid:config.visionValid});
 }
 
 export async function extractStyle(config, key, data, signal) {

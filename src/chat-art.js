@@ -515,7 +515,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
         field('chatArtMeter').hidden=true;
-        field('chatArtTitle').textContent=image.label+' · R3.1.6 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
+        field('chatArtTitle').textContent=image.label+' · R3.1.7 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
         const floor=field('chatArtFloor'),jump=field('chatArtJump');
         function populate(index,all=false){
             const pos=choices.indexOf(index);

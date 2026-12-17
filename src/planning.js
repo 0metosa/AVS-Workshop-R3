@@ -100,7 +100,13 @@ export function parsePromptObject({output, reason}, validate) {
     const visible = output.replace(/<(think|thinking|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,'')
         .replace(/<(?:think|thinking|reasoning)\b[^>]*>[\s\S]*$/gi,'');
     let found = false, failure;
-    for (const candidate of promptObjects(visible)) {
+    // Some compatible endpoints double-encode the object or wrap it in a fenced block.
+    let payload=visible.trim();
+    if(payload.startsWith('"')){
+        try{const inner=JSON.parse(payload);if(typeof inner==='string')payload=inner;}catch{}
+    }
+    const fenced=[...payload.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map(m=>m[1]);
+    for (const part of [...fenced,payload]) for (const candidate of promptObjects(part)) {
         found = true;
         try { return validate(candidate); }
         catch (error) { failure = error; }

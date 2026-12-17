@@ -2,6 +2,13 @@ import {archiveScope} from './identity.js';
 import {roster,scan,evidence} from './archive-scan.js';
 
 const legacy=ctx=>ctx.chatMetadata?.variables?.acgn_visual_v4;
+const separate=ctx=>ctx.chatMetadata?.variables?.acgn_visual_avs317;
+export function outfitsFor(root,id){
+    const wardrobe=root?.ng_wardrobe,assets=root?.ng_assets;
+    return Object.values(wardrobe?.outfits||{}).filter(o=>o.character_id===id&&!o.branch_detached&&
+        !wardrobe.deleted_outfit_ids?.[o.outfit_id]).map(o=>({...o,item_details:(o.item_ids||[])
+            .filter(k=>!assets?.discarded_item_ids?.[k]).map(k=>assets?.items?.[k]).filter(Boolean)}));
+}
 const isolated=root=>!!(root?.runtime?.history_quarantined||root?.runtime?.rebuild_required||
     root?.runtime?.history_reconcile_pending||root?.runtime?.requires_sync);
 const scopeOf=ctx=>JSON.stringify([archiveScope(ctx),ctx.characters?.[ctx.characterId]?.avatar,ctx.chatMetadata?.integrity]);
@@ -48,7 +55,13 @@ export function indexNodes(root,chat){
     return list;
 }
 export function profileBridge(ctx,notes={}){
-    const root=legacy(ctx),people=roster(root);
+    const root=separate(ctx)??legacy(ctx),people=roster(root);
+    if(separate(ctx)){
+        for(const p of roster(legacy(ctx))){
+            if(!p.blocked&&notes[p.id]?.use&&notes[p.id]?.text&&!people.some(v=>v.id===p.id))
+                people.push({...p,count:0});
+        }
+    }
     for(const [id,note] of Object.entries(notes)){
         if(note.custom&&note.name&&!people.some(p=>p.id===id))people.push({id,name:note.name,aliases:note.aliases||[],count:0});
     }
@@ -60,6 +73,7 @@ export function profileBridge(ctx,notes={}){
     const view=(p,s)=>record(current(p.id),p,s,notes[p.id]);
     return {
         people,
+        wardrobeDetail:id=>({outfits:locked?[]:outfitsFor(root,id)}),
         fullInspector(id){
             const p=available.find(v=>v.id===id&&!v.blocked),c=current(id);
             return {characters:available.map(v=>({...v,character_id:v.id,sex:current(v.id)?.identity?.sex})),
@@ -85,9 +99,9 @@ function describe(s){
     }
     return lines.join(' · ')||'这条快照没有可显示的描述。';
 }
-export function createProfiles({host,field,context,downloadBlob}){
+export function createProfiles({host,field,context,downloadBlob,connection}){
     const access=store(host),doc=host.document;
-    let panel,controller,session,watch;
+    let panel,controller,session,watch,core;
     const $=name=>panel.querySelector('[data-p="'+name+'"]');
     async function read(ctx){
         if(!archiveScope(ctx)||!host.indexedDB)return profileBridge(ctx);
@@ -97,12 +111,14 @@ export function createProfiles({host,field,context,downloadBlob}){
         return profileBridge(ctx,notes);
     }
     async function open(){
-        const ctx=context(),key=scopeOf(ctx),root=legacy(ctx);
+        const ctx=context(),key=scopeOf(ctx);
+        let root=legacy(ctx),parallel=separate(ctx),starting=false;
+        const split=!!parallel||isolated(root);
         const token=session={};
-        const valid=()=>session===token&&scopeOf(context())===key&&legacy(context())===root;
+        const valid=()=>session===token&&scopeOf(context())===key&&legacy(context())===root&&separate(context())===parallel;
         panel.showModal();
-        watch=host.setInterval(()=>{if(!valid())panel.close();},400);
-        $('warning').textContent=isolated(root)?'历史待核对（已处理到第 '+(root.runtime.last_processed_message_id??'未知')+' 楼）。旧快照仅供查阅，生图只使用已勾选的补充。':'';
+        watch=host.setInterval(()=>{if(!valid()&&!starting)panel.close();},400);
+        $('warning').textContent=isolated(root)?'历史待核对（已处理到第 '+(root.runtime.last_processed_message_id??'未知')+' 楼）。旧快照仅供查阅。开启自动录入会另存新档案，旧记录不变。':'';
         const status=$('status'),person=$('person'),snap=$('snap'),note=$('note'),use=$('use'),hits=$('hits');
         const info=text=>{if(session===token)status.textContent=text;};
         const guard=fn=>async()=>{
@@ -117,9 +133,50 @@ export function createProfiles({host,field,context,downloadBlob}){
         catch{info('无法打开本机档案库，未改动旧档案。');return;}
         if(!valid())return;
         $('body').hidden=false;
+        const toggle=$('core');
+        const renderCore=()=>{
+            toggle.textContent=core?.current()?'停止本聊天自动录入':'开启本聊天自动录入';
+            $('agree').parentElement.hidden=$('repair').parentElement.hidden=!!core?.current();
+            $('coreState').textContent=core?.active()?'内置 CORE 已开启 · 仅本聊天有效':host.__AVS_V4_BRIDGE__&&!core?.current()?'检测到旧 CORE，请先停用并重启':'内置 CORE 未开启 · 可直接查阅旧档案和本地扫楼';
+        };
+        renderCore();
+        $('coreLog').textContent=core?.current()?core.bridge.logs().slice(-3).join('\n'):'';
+        toggle.onclick=guard(async()=>{
+            if(core?.current()){core.stop();core=null;$('coreLog').textContent='';$('agree').checked=false;renderCore();return;}
+            if(isolated(parallel))throw Error('独立档案也有待核对的历史，已暂停写入。');
+            if(host.__AVS_V4_BRIDGE__)throw Error('请先停用旧 CORE 并重启酒馆。');
+            if(!$('agree').checked)throw Error('请先确认自动录入会调用提示词 API 并保存聊天。');
+            const {visionBase,visionKey,visionModel}=connection();
+            if(!visionBase||!visionKey||!visionModel)throw Error('请先配置提示词 API。');
+            toggle.disabled=starting=true;
+            try{
+                const {createCore}=await import('./archive/core.js');
+                if(!valid())return;
+                const repair=$('repair').checked;
+                core=createCore(host,()=>({visionBase,visionKey,visionModel,repair}),split);
+                await core.start();
+                if(session!==token||scopeOf(context())!==key)return;
+                root=legacy(context());parallel=separate(context());
+                $('backup').hidden=!root&&!parallel;
+                renderCore();info('已开启，等待新的 AI 回复。');
+            }catch(error){core?.stop();core=null;renderCore();throw error;}
+            finally{toggle.disabled=starting=false;}
+        });
+        $('separate').hidden=!parallel;
+        $('separate').textContent=parallel?'独立录入档案 · '+roster(parallel).length+' 位角色':'';
         let people,active,rows=[],start=0;
         const show=()=>{
-            const id=person.value,c=root?.characters?.[id];
+            const id=person.value,original=id.startsWith('old:');
+            const rawId=original?id.slice(4):id;
+            const selectedRoot=original?root:parallel??root;
+            const c=selectedRoot?.characters?.[rawId];
+            const outfits=outfitsFor(selectedRoot,rawId);
+            $('wardrobe').hidden=!outfits.length;
+            $('outfits').replaceChildren(...outfits.map(o=>{
+                const p=doc.createElement('p');
+                p.textContent=[o.name||'未命名套装',...o.item_details.map(item=>item.name||item.full_name)].filter(Boolean).join(' · ');
+                return p;
+            }));
             const blocked=people.find(p=>p.id===id)?.blocked;
             for(const key of ['save','use','note'])$(key).disabled=!!blocked;
             const snapshots=Object.entries(c?.snapshots||{}).sort((a,b)=>b[1].meta?.message_id-a[1].meta?.message_id);
@@ -139,6 +196,7 @@ export function createProfiles({host,field,context,downloadBlob}){
         };
         const render=id=>{
             people=profileBridge(ctx,notes).people.filter(p=>writableId(p.id));
+            if(parallel)people.push(...roster(root).map(p=>({...p,name:'旧档案 · '+p.name,id:'old:'+p.id,blocked:true})));
             active=people.filter(p=>!p.blocked);
             person.replaceChildren(...people.map(p=>new host.Option((p.blocked?'[仅查阅] ':'')+p.name+' · '+p.count+' 条快照',p.id)));
             if(people.some(p=>p.id===id))person.value=id;
@@ -161,8 +219,8 @@ export function createProfiles({host,field,context,downloadBlob}){
             $('name').value='';
             return save('local-'+host.crypto.randomUUID(),{name,custom:true});
         });
-        $('backup').hidden=!root;
-        $('backup').onclick=guard(()=>downloadBlob(new Blob([JSON.stringify({acgn_visual_v4:root})],{type:'application/json'}),'AVS-original.json'));
+        $('backup').hidden=!root&&!parallel;
+        $('backup').onclick=guard(()=>downloadBlob(new Blob([JSON.stringify({acgn_visual_v4:root,acgn_visual_avs317:parallel})],{type:'application/json'}),'AVS-original.json'));
         $('export').onclick=guard(()=>downloadBlob(new Blob([JSON.stringify({format:'avs-notes-1',key,notes})],{type:'application/json'}),'AVS-notes.json'));
         $('import').onchange=guard(async()=>{
             const file=$('import').files[0];$('import').value='';
@@ -206,9 +264,15 @@ export function createProfiles({host,field,context,downloadBlob}){
         panel.className='avs-local-profiles';
         panel.innerHTML='<header><strong>角色视觉档案</strong><button data-p="close">关闭</button></header>'+
             '<p data-p="warning"></p><p data-p="status" role="status"></p><section data-p="body" hidden>'+
+            '<p data-p="separate" hidden></p>'+
+            '<details><summary>内置 CORE 与世界书</summary><p data-p="coreState"></p><p data-p="coreLog" style="white-space:pre-wrap"></p>'+
+            '<p>仅对之后的新回复录入。会向当前提示词 API 发送剧情、角色资料及按需筛选的规则，可能多次计费并写入聊天。切换聊天或重启后关闭。启用前请备份。</p>'+
+            '<label><input type="checkbox" data-p="repair">新角色缺项时追加一次定向补全（额外计费）</label>'+
+            '<label><input type="checkbox" data-p="agree">我同意自动调用并保存</label><button data-p="core">开启本聊天自动录入</button></details>'+
             '<div><input data-p="name" maxlength="60" placeholder="新增角色名称"><button data-p="add">添加</button></div>'+
             '<section data-p="details"><select data-p="person" aria-label="选择角色"></select>'+
             '<select data-p="snap" aria-label="历史快照"></select><p data-p="facts"></p><button data-p="copy">追加此快照到补充</button>'+
+            '<details data-p="wardrobe" hidden><summary>已保存的衣装</summary><div data-p="outfits"></div></details>'+
             '<label>本机补充（不修改历史）<textarea data-p="note" maxlength="1200" rows="3"></textarea></label>'+
             '<label><input type="checkbox" data-p="use"> 内置档案所有楼层使用这份补充</label><button data-p="save">保存补充</button>'+
             '<p>本地筛选有明确人名的句子，点选加入补充后再保存。每楼最多 12 条，显示最近 60 条。</p>'+
@@ -220,13 +284,14 @@ export function createProfiles({host,field,context,downloadBlob}){
         $('close').onclick=()=>panel.close();
         panel.onclose=()=>{
             host.clearInterval(watch);session=null;controller?.abort();
+            $('agree').checked=$('repair').checked=false;
             for(const n of panel.querySelectorAll('[data-p]:not([data-p="close"])')){
                 n.onclick=n.onchange=null;
                 if(n.matches('input,textarea'))n.value='';
-                if(n.matches('p,[data-p="hits"],[data-p="person"],[data-p="snap"]'))n.replaceChildren();
+                if(n.matches('p,[data-p="outfits"],[data-p="hits"],[data-p="person"],[data-p="snap"]'))n.replaceChildren();
             }
         };
         field('profilesOpen').onclick=()=>{if(!panel.open)void open();};
     }
-    return {bind,read,external:ctx=>isolated(legacy(ctx))?null:host.__AVS_V4_BRIDGE__,dispose(){host.clearInterval(watch);session=null;controller?.abort();panel?.remove();}};
+    return {bind,read,external:ctx=>isolated(legacy(ctx))||host.__AVS_V4_BRIDGE__===core?.owned?null:host.__AVS_V4_BRIDGE__,dispose(){core?.stop();host.clearInterval(watch);session=null;controller?.abort();panel?.remove();}};
 }

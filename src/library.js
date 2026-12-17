@@ -70,7 +70,7 @@ export function pictureLibrary(host, name) {
     let database;
     function openDatabase() {
         database ??= new Promise((resolve, reject) => {
-            const request = host.indexedDB.open(name, 6);
+            const request = host.indexedDB.open(name, 7);
             request.onupgradeneeded = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains('images')) db.createObjectStore('images');
@@ -82,6 +82,16 @@ export function pictureLibrary(host, name) {
                 }
                 const tx = request.transaction;
                 const gallery = tx.objectStore('gallery');
+                const cards=db.createObjectStore('cards',{keyPath:'id'});
+                cards.createIndex('byDate','date');
+                cards.createIndex('byScopeDate',['scope','date']);
+                db.createObjectStore('thumbs');
+                // No image decoding or rewriting originals during upgrade.
+                const scan=gallery.openCursor();
+                scan.onsuccess=()=>{
+                    const c=scan.result;
+                    if(c){cards.put(card(c.value));c.continue();}
+                };
                 if (!gallery.indexNames.contains('byDate')) gallery.createIndex('byDate','date');
                 if (!db.objectStoreNames.contains('comicHistory')) {
                     const history = db.createObjectStore('comicHistory',{keyPath:'id'});
@@ -105,7 +115,7 @@ export function pictureLibrary(host, name) {
                             const source = cursor.primaryKey;
                             let index = null;
                             try { index = JSON.parse(source)[3] ?? null; } catch {}
-                            gallery.put({...cursor.value,id:'legacy-image:'+source,source,index,date:cursor.value.date || 0});
+                            putImage(gallery,{...cursor.value,id:'legacy-image:'+source,source,index,date:cursor.value.date || 0});
                             cursor.delete();
                         }
                         cursor.continue();
@@ -122,10 +132,24 @@ export function pictureLibrary(host, name) {
         }).catch(error => { database = undefined; throw error; });
         return database;
     }
+    function card(row){
+        const {id,index,model,seed,resultSize,poster,draw}=row;
+        return {...historyMetadata(row),id,index,model,seed,resultSize,
+            title:row.title||'',poster:poster?{name:poster.name}:undefined,
+            draw:draw?{width:draw.width,height:draw.height}:undefined};
+    }
+    function putImage(store,row,method='put',replace=true){
+        store[method](row);
+        store.transaction.objectStore('cards').put(card(row));
+        if(replace)store.transaction.objectStore('thumbs').delete(row.id);
+    }
+    function dropImage(store,id){
+        for(const key of ['gallery','cards','thumbs'])store.transaction.objectStore(key).delete(id);
+    }
     async function operation(store, mode, handle) {
         const db = await openDatabase();
         return new Promise((resolve, reject) => {
-            const transaction = db.transaction(store, mode);
+            const transaction = db.transaction(store==='gallery'&&mode==='readwrite'?['gallery','cards','thumbs']:store, mode);
             let result;
             transaction.oncomplete = () => resolve(result);
             transaction.onabort = () => reject(transaction.error ?? Error('本机图库操作失败。'));
@@ -269,7 +293,7 @@ export function pictureLibrary(host, name) {
     });
     function updateGallery(id,changes) {
         return operation('gallery','readwrite',store=>{
-            const request=store.get(id);request.onsuccess=()=>{if(request.result)store.put({...request.result,...changes});};
+            const request=store.get(id);request.onsuccess=()=>{if(request.result)putImage(store,{...request.result,...changes},'put',false);};
         });
     }
     async function cleanupHistory({before,kind='all',protectedAssets=[]}={}) {
@@ -287,7 +311,7 @@ export function pictureLibrary(host, name) {
         };
         const db=await openDatabase();
         return new Promise((resolve,reject)=>{
-            const tx=db.transaction(['gallery','comicHistory','comics','comicArt'],'readwrite');
+            const tx=db.transaction(['gallery','cards','thumbs','comicHistory','comics','comicArt'],'readwrite');
             const stores=Object.fromEntries(['gallery','comicHistory','comics','comicArt'].map(key=>[key,tx.objectStore(key)]));
             const rows={},report={images:0,comics:0,bytes:0};let remaining=3;
             // Scan keys only. Never count pending blobs as disposable gallery art.
@@ -317,7 +341,7 @@ export function pictureLibrary(host, name) {
                     const removed=new Set();
                     const pinned=versionPins(rows.gallery,waiting);
                     if(kind!=='comic') for(const {key,value} of rows.gallery) if(!pinned.has(key)&&safe(value,'image')){
-                        stores.gallery.delete(key);report.images++;report.bytes+=value.blob?.size || 0;
+                        dropImage(stores.gallery,key);report.images++;report.bytes+=value.blob?.size || 0;
                     }
                     if(kind!=='image') for(const {key,value} of rows.comicHistory) if(safe(value,'comic')&&!held.has(JSON.stringify(comicHoldKey(value.id)))){
                         stores.comicHistory.delete(key);removed.add(value.id);report.comics++;
@@ -358,13 +382,27 @@ export function pictureLibrary(host, name) {
         comicRecovery:createPanelRecovery(host,openDatabase,commitComic),
         getComicArt: id => getRecord('comicArt',id),
         commitComic,
-        listHistory(kind,offset=0,limit=24,filter={}) {
-            return operation(kind==='comic'?'comicHistory':'gallery','readonly',(store,result)=>{
+        getThumb:id=>getRecord('thumbs',id),
+        async cacheThumb(row,blob){
+            const db=await openDatabase();
+            return new Promise((resolve,reject)=>{
+                const tx=db.transaction(['cards','thumbs'],'readwrite');
+                tx.oncomplete=()=>resolve();
+                tx.onabort=()=>reject(tx.error);
+                const get=tx.objectStore('cards').get(row.id);
+                get.onsuccess=()=>{if(get.result?.date===row.date)tx.objectStore('thumbs').put(blob,row.id);};
+            });
+        },
+        async listHistory(kind,offset=0,limit=24,filter={},light=false) {
+            const page=await operation(kind==='comic'?'comicHistory':'cards','readonly',(store,result)=>{
                 const rows = [];
                 let skipped = 0;
                 const unfiltered=!filter.scope&&!filter.cardKey&&!filter.cardScope&&!filter.favorite&&!filter.styleName&&
                     filter.from==null&&filter.to==null&&!filter.query&&!['poster','illustration'].includes(filter.media);
-                const request = store.index('byDate').openCursor(null,'prev');
+                const scoped=kind==='image'&&filter.scope&&host.IDBKeyRange&&store.indexNames.contains('byScopeDate');
+                const request=scoped
+                    ?store.index('byScopeDate').openCursor(host.IDBKeyRange.bound([filter.scope],[filter.scope,[]]),'prev')
+                    :store.index('byDate').openCursor(null,'prev');
                 request.onsuccess = () => {
                     const cursor = request.result;
                     if (!cursor || rows.length>limit) return result({rows:rows.slice(0,limit),more:rows.length>limit});
@@ -377,6 +415,9 @@ export function pictureLibrary(host, name) {
                     cursor.continue();
                 };
             });
+            if(kind==='comic'||light)return page;
+            const full=await Promise.all(page.rows.map(row=>getRecord('gallery',row.id)));
+            return {...page,rows:full.filter(Boolean)};
         },
         renameComic(id,title) {
             return editComicHistory(id,record=>({...record,title}));
@@ -411,7 +452,7 @@ export function pictureLibrary(host, name) {
             return old?.blob && old.text === source.text ? [{...old, index:source.index}] : [];
         },
         add(record) {
-            return operation('gallery', 'readwrite', store => store.put({...record,retentionManaged:record.retentionManaged!==false}));
+            return operation('gallery', 'readwrite', store => putImage(store,{...record,retentionManaged:record.retentionManaged!==false}));
         },
         async saveIllustrationOnce(record) {
             if (!record.id||!record.blob?.size) throw Error('缺少原图或作品编号。');
@@ -421,7 +462,7 @@ export function pictureLibrary(host, name) {
                     const old=read.result;
                     if(old){done(old);return;}
                     const saved={...record,retentionManaged:true};
-                    try{store.add(saved);done(saved);}catch{store.transaction.abort();}
+                    try{putImage(store,saved,'add');done(saved);}catch{store.transaction.abort();}
                 };
             });
             if(result.scope!==record.scope||result.source!==record.source||result.cardKey!==record.cardKey||
@@ -478,12 +519,12 @@ export function pictureLibrary(host, name) {
             return operation('identityImages','readwrite',store=>{for(const [id,blob] of entries)store.put(blob,['style',id]);});
         },
         drop(id) {
-            return operation('gallery', 'readwrite', store => store.delete(id));
+            return operation('gallery', 'readwrite', store => dropImage(store,id));
         },
         renameImage(id,title) {
             return operation('gallery','readwrite',store=>{
                 const read = store.get(id);
-                read.onsuccess = () => { if (read.result) store.put({...read.result,title}); };
+                read.onsuccess = () => { if (read.result) putImage(store,{...read.result,title},'put',false); };
             });
         },
         getIdentityImage(key) {

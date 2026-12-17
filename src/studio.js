@@ -32,16 +32,16 @@ import {SHOT_FIELDS, SHOT_ROLE_FIELDS, SHOT_ACTION_FIELDS, SHOT_SIDES, SHOT_DEPT
 import {NAI_REFERENCE_DEFAULTS, prepareNaiPortrait,prepareNaiReference} from './nai-reference.js';
 import {archiveScope} from './identity.js';
 import {FANDOM_WORK_TYPES, adaptedDrawingCard, configuredFandomWorks, fandomCardKey, mergeFandomLooks, readDrawingCanon, scopeFandom} from './fandom.js';
-import {sourceAt, prose, optionalLooks, priorContext, withPassage, passageKey} from './scene.js?v=315';
+import {sourceAt, prose, optionalLooks, priorContext, withPassage, withPassages, passageRanges, passageKey} from './scene.js?v=315';
 import {createPassagePicker} from './passage-picker.js';
-import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=315';
+import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=317';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
-import {createProfiles} from './profiles.js';
-import {thumbnailView} from './thumbnail-view.js';
-import {pictureLibrary,historyMatches} from './library.js?v=315';
+import {createProfiles} from './profiles.js?v=317';
+import {thumbnailView} from './thumbnail-view.js?v=317';
+import {pictureLibrary,historyMatches} from './library.js?v=317';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=3.1.5';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=317';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -54,7 +54,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js?v=3.1.6';
+import {createChatArtView} from './chat-art.js?v=3.1.7';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
@@ -62,7 +62,7 @@ import {createStyleProfilesView} from './style-profiles-view.js';
 import {createWorkQueue} from './work-queue.js';
 import {createWorkQueueView} from './work-queue-view.js';
 import {direct,gate,remember} from './lite-policy.js';
-import {shouldIllustrate} from './api.js?v=315';
+import {shouldIllustrate} from './api.js?v=317';
 import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js?v=3.1.5';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
@@ -80,8 +80,8 @@ import {normalizeStoredReferenceStyles} from './reference-style-state.js';
 import {createPortraitView} from './portrait-view.js';
 import {portraitSubject,portraitLabel,portraitArchiveCharacter,referenceSignature} from './portrait-project.js';
 import {referenceSelectionMap,referenceRegionDetails} from './reference-selection.js';
-import {planPortrait,extractPortraitReferences} from './api.js?v=315';
-import {reviewArtwork} from './api.js?v=315';
+import {planPortrait,extractPortraitReferences} from './api.js?v=317';
+import {reviewArtwork} from './api.js?v=317';
 import {createArtReview} from './art-review.js';
 import {styleImagePreference,wantsStyleImage} from './request-style-trace.js';
 import {creationReadiness} from './creation-readiness.js';
@@ -92,7 +92,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.6';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.1.7';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -228,7 +228,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     let lastNaiPortrait, draftStyle, draftReference, draftUserDirected = false, artistDraftTemplate, qualityTouched=false;
     let artistDraftImportedRecipe,artistImportBatch,artistImportIndex=0,artistImportEpoch=0;
     let draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
-    const thumbnailUrls = [], tiles=thumbnailView(host);
+    const thumbnailUrls = [], tiles=thumbnailView(host,pictures);
     const roleBindings = new WeakMap();
     const requestLog = {};
     let fandomFormCard,styleProfiles,workQueue,queueView,automatic,storageView,comfyProfiles,vibeStore,vibeView,imageEditor;
@@ -385,7 +385,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     const portraitView=createPortraitView({host,field,library:pictures,
         isOpen:()=>!!dialog?.open&&activePage==='poster'&&!disposed,pending:()=>illustrationStore.list(),openTasks:()=>go('tasks'),scope:()=>archiveScope(context()),person:()=>text('posterPerson'),busy:()=>!!job,
         run,uniqueId,status:setStatus,environmentKey:portraitEnvironmentKey,temporaryStyleKey:()=>borrowedStyle.keyFor('poster'),templates:()=>settings().portraitTemplates??[],saveTemplates:list=>{settings().portraitTemplates=list;save();},confirm:feedback.confirm,download:downloadBlob,
-        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{const bridge=profiles.external(context());return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
+        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{const bridge=profiles.external(context())??await profiles.read(context());return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
         onAnalyze:analyzePortraitProject,onPrepare:preparePortraitProject,
         onGenerate:(prepared,signal)=>drawPoster(signal,undefined,prepared.plan,prepared)});
     const artworkReview=async(row,signal)=>{
@@ -1933,10 +1933,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const revisable=!!row?.id && !!row?.plan && !row.regionEdit && !row.poster && !!originalHistorySource(row);
             field('swapPreview').hidden=!canSwap(row);
             field('pairPreview').hidden=!row?.parentId||!canSwap(row);
-            field('previewAI').hidden=!revisable;
+            field('previewAI').hidden=!Number.isInteger(originalHistorySource(row)?.index);
             field('previewCamera').hidden=!revisable || !row?.requestPlan?.shot;
             field('previewSingle').hidden=!revisable || !(row?.requestPlan?.base||row?.plan?.base);
-            field('redrawPreview').textContent=row?.regionEdit?'继续局部修图':'重画这张';
+            field('redrawPreview').textContent=row?.regionEdit?'继续局部修图':'原词重画';
             const versions = versionSeries(row);
             const index = versions.indexOf(row);
             field('previewVersions').hidden = versions.length < 2 || index < 0;
@@ -1965,6 +1965,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     }
     function clearThumbnails() {
         tiles.clear();
+        if(dialog)for(const side of ['Left','Right'])field('compare'+side+'Image').removeAttribute('src');
         for (const url of thumbnailUrls.splice(0)) if(url)URL.revokeObjectURL(url);
     }
     async function loadImageHistory(preferred=detail?.id) {
@@ -1975,7 +1976,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             const filter=galleryFilter('image');
             const temporary = [...temporaryPictures.values()].flat().filter(row=>historyMatches(row,'image',filter)).sort((a,b)=>b.date-a.date);
             const local = temporary.slice(historyOffset,historyOffset+limit);
-            const saved = await pictures.listHistory('image',Math.max(0,historyOffset-temporary.length),limit-local.length,filter);
+            const saved = await pictures.listHistory('image',Math.max(0,historyOffset-temporary.length),limit-local.length,filter,true);
             if (!field('imageLibrary').open || version!==historyVersion) return;
             historyRows = [...local,...saved.rows];
             if (!historyRows.length && historyOffset) {
@@ -1985,7 +1986,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             field('imageHistoryPrev').hidden = !historyOffset;
             field('imageHistoryNext').hidden = !saved.more;
             if (temporary.length>historyOffset+limit) field('imageHistoryNext').hidden = false;
-            renderHistory(preferred);
+            await renderHistory(preferred);
         } catch(error) {
             if (!field('imageLibrary').open || version!==historyVersion) return;
             if (historyOffset) field('historyLabel').textContent = '无法读取插图库 · '+error.message;
@@ -1993,12 +1994,23 @@ export function installStudio(host, owner, kind, css, warm=true) {
                 historyRows = [...temporaryPictures.values()].flat().slice(0,24);
                 field('imageHistoryPrev').hidden = true;
                 field('imageHistoryNext').hidden = true;
-                renderHistory(preferred);
+                await renderHistory(preferred);
                 field('historyLabel').textContent = '无法读取本机插图库 · '+error.message;
             }
         }
     }
-    function renderHistory(preferred) {
+    let selection=0;
+    async function selectCard(row,scroll=false){
+        const ticket=++selection,version=historyVersion;
+        try{
+            const full=row.blob?row:await pictures.getImage(row.id);
+            if(ticket!==selection||version!==historyVersion||!field('imageLibrary').open)return;
+            if(!full?.blob)throw Error('找不到原图，请刷新图库。');
+            inspect(full);
+            if(scroll)field('historyDetail').scrollIntoView({block:'start'});
+        }catch(error){if(ticket===selection&&version===historyVersion)notify(error.message,'warning');}
+    }
+    async function renderHistory(preferred) {
         if (!field('imageLibrary').open) return;
         clearThumbnails();
         field('historyLabel').textContent = historyRows.length ? '选择插画或角色海报查看原图' : '还没有保存的插画或角色海报。';
@@ -2007,21 +2019,22 @@ export function installStudio(host, owner, kind, css, warm=true) {
             button.type = 'button';
             const thumb = document.createElement('img'), label = document.createElement('span');
             thumb.alt = ''; thumb.loading = 'lazy';
-            tiles.show(thumb,row.blob);
+            thumb.decoding="async";tiles.show(thumb,row);
             label.textContent = row.poster ? (row.title || row.poster.name) + ' · 角色海报' :
                 row.title || (row.date ? floorLabel(row.index) : '旧版预览');
             button.title = row.date ? new Date(row.date).toLocaleString() : '旧版预览';
             button.append(thumb,label);
             button.onclick = () => {
                 if (historyManaging) return;
-                inspect(historyRows[index]);
-                field('historyDetail').scrollIntoView({block:'start'});
+                void selectCard(row,true);
             };
             return button;
         });
         field('history').replaceChildren(...cards);
-        inspect(historyRows.find(row=>row.id===preferred) ?? historyRows[0]);
+        detail=null;paintPreview(null,true);workTrace.reset();
         refreshComparison();
+        const target=preferred&&historyRows.find(row=>row.id===preferred);
+        if(target)await selectCard(target);
     }
     function refreshComparison() {
         const box = field('compareBox');
@@ -2044,10 +2057,14 @@ export function installStudio(host, owner, kind, css, warm=true) {
             renderComparison(position);
         }
     }
-    function renderComparison(position) {
+    async function renderComparison(position) {
+        if(!field('compareBox').open)return;
+        const version=historyVersion;
         const index = Number(field('compare'+position).value);
-        const row = historyRows[index];
-        if (!row?.blob) return;
+        const card=historyRows[index];
+        if(!card)return;
+        const row=card.blob?card:await pictures.getImage(card.id).catch(()=>null);
+        if(!row?.blob||version!==historyVersion||Number(field('compare'+position).value)!==index||!field('compareBox').open)return;
         thumbnailUrls[index]??=URL.createObjectURL(row.blob);
         field('compare'+position+'Image').src = thumbnailUrls[index];
         field('compare'+position+'Caption').textContent = pictureLabel(row);
@@ -2102,7 +2119,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
         field('redrawHistory').hidden = !editable && !posterRedraw;
         field('redrawHistory').textContent=row?.regionEdit?'继续局部修图':'原词重画';
         field('manualRevision').hidden = !posterRedraw;
-        field('aiRevision').hidden = !(editable || posterRedraw);
+        field('aiRevision').textContent=posterRedraw?'提出修改要求':'按选段重新画';
+        field('aiRevision').hidden = !posterRedraw&&!Number.isInteger(origin.source?.index);
         const quick=!!row?.id && editable && !row.regionEdit && !row.poster;
         field('historyCamera').hidden=!quick || !row?.requestPlan?.shot;
         field('historySingle').hidden=!quick || !(row?.requestPlan?.base||row?.plan?.base);
@@ -2112,7 +2130,63 @@ export function installStudio(host, owner, kind, css, warm=true) {
         field('imageName').value = row?.title ?? '';
         if (row) writeImageDetails(row,field('metadataValues'),field('metadataPrompt'));
     }
+    function freshDrawing(row){
+        const source=originalHistorySource(row);
+        if(!Number.isInteger(source?.index))throw Error('请切回原聊天和原回复版本再重绘。');
+        const ranges=passageRanges(source.visualText);
+        if(!ranges.length)throw Error('原楼层没有可用正文。');
+        const original=source.passage?.ranges??(source.passage?[source.passage]:[]);
+        const modal=field('freshDialog'),input=field('freshScene'),list=field('freshParts');
+        const error=field('freshError');
+        input.value='';error.textContent='';
+        field('freshLabel').textContent=floorLabel(source.index)+' · 勾选本次要画的正文，可多选';
+        // Retain exact old boundaries, including excerpts that cut across sentences.
+        const parts=original.length?[...original.map(r=>({...r,original:true})),...ranges.filter(r=>
+            !original.some(o=>o.start===r.start&&o.end===r.end))]:ranges;
+        const boxes=parts.map(part=>{
+            const box=document.createElement('input');
+            box.type='checkbox';box.checked=!original.length||!!part.original;
+            return box;
+        });
+        list.replaceChildren(...boxes.map((box,i)=>{
+            const label=document.createElement('label');
+            label.append(box,document.createTextNode((parts[i].original?'原选段 · ':'')+parts[i].text));
+            return label;
+        }));
+        field('freshAll').onclick=()=>boxes.forEach((b,i)=>b.checked=!parts[i].original||
+            ranges.some(r=>r.start===parts[i].start&&r.end===parts[i].end));
+        field('freshNone').onclick=()=>boxes.forEach(b=>b.checked=false);
+        field('freshBack').onclick=()=>modal.close();
+        modal.onclose=()=>{
+            list.replaceChildren();input.value='';
+            field('freshForm').onsubmit=field('freshAll').onclick=field('freshNone').onclick=null;
+        };
+        field('freshForm').onsubmit=event=>{
+            event.preventDefault();
+            try{
+                if(job)throw Error('请等待当前任务完成。');
+                const scene=input.value.trim();
+                if(!scene)throw Error('请填写本次画面要求。');
+                const current=originalHistorySource(row);
+                if(!current||!sameFloor(source,current))throw Error('原文或聊天已变更，请重新打开。');
+                const floor=sourceAt(context(),current.index);
+                const selected=withPassages(floor,parts.filter((_,i)=>boxes[i].checked));
+                if(![...field('floor').options].some(o=>o.value===String(current.index)))throw Error('请先进入创作页刷新楼层。');
+                selected.background=priorContext(context(),selected.index,Number(text('contextCount')));
+                selected.focus='';
+                modal.close();field('imageLibrary').close();
+                closePassagePicker();groups.single();go('draw');
+                field('mode').value='scene';field('floor').value=String(selected.index);
+                pickedPassage=selected;showSource(selected);
+                const brief=readDrawBrief({scene});
+                briefRetry={source:selected,values:brief};
+                void run(signal=>illustrate(signal,{source:selected,brief}));
+            }catch(e){error.textContent=e.message;}
+        };
+        modal.showModal();
+    }
     function openHistoryRevision(manual,quick,row=detail) {
+        if(!manual&&!row?.poster)return freshDrawing(row);
         if(row?.imageProtocol==='nai'||row?.imageProvider==='official')throw Error('此版本已停用 NovelAI 生图。');
         const plan=row?.requestPlan?.base ? row.requestPlan : row?.plan;
         if (!plan) throw Error('这张图片没有可编辑的提示词。');
@@ -4259,7 +4333,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         showTaskPreset();showComfyWorkflow(stored.comfyWorkflow);comfyProfiles?.refresh();styleProfiles?.refresh();queueView?.refresh();
         automatic?.settingsChanged();void vibeView?.refresh();comicView.invalidate();void refresh(true);
     }
-    const profiles=createProfiles({host,field,context,downloadBlob});
+    const profiles=createProfiles({host,field,context,downloadBlob,connection:()=>readConnections({vision:true})});
     const restoreLegacyButtons=wandOnly(document);
     function initializeWorkbench() {
         styleProfiles=createStyleProfilesView({host,field,settings,save,capture:captureStyleProfile,onApply:applyStyleProfile,
@@ -4702,6 +4776,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         action('galleryTasks',()=>go('tasks'));
         action('resumePictureWork',()=>openHistoryRevision(true));
         action('resumePosterWork',resumePosterWork);
+        field('compareBox').ontoggle=()=>{if(field('compareBox').open)refreshComparison();};
         action('openImageLibrary', () => {
             historyOffset=0;
             field('imageLibrary').showModal();

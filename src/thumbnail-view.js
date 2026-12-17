@@ -1,5 +1,5 @@
 /** Keep original blobs for inspection, comparison and insertion. Resize only visible tiles. */
-export function thumbnailView(host){
+export function thumbnailView(host,library){
     const cache=new WeakMap(), urls=new Set(), pending=new Map();
     let epoch=0, running=0;
     const queue=[];
@@ -30,21 +30,32 @@ export function thumbnailView(host){
             return tile||blob;
         }finally{bitmap.close();}
     }
+    async function load(row,version){
+        if(row.blob)return resize(row.blob).catch(()=>row.blob);
+        const cached=await library.getThumb(row.id).catch(()=>null);
+        if(cached||version!==epoch)return cached;
+        const original=await library.getImage(row.id);
+        if(!original?.blob||version!==epoch)return;
+        const tile=await resize(original.blob).catch(()=>original.blob);
+        if(tile!==original.blob&&tile.size<original.blob.size)
+            void library.cacheThumb(row,tile).catch(()=>{});
+        return tile;
+    }
     function pump(){
         while(running<2&&queue.length){
-            const {img,blob,version}=queue.shift();
+            const {img,row,version}=queue.shift();
             running++;
-            resize(blob).catch(()=>blob).then(tile=>{
-                if(version!==epoch)return;
+            load(row,version).then(tile=>{
+                if(!tile||version!==epoch)return;
                 const url=host.URL.createObjectURL(tile);
                 urls.add(url);
                 img.src=url;
-            }).finally(()=>{running--;pump();});
+            }).catch(()=>{img.alt="点按查看原图";}).finally(()=>{running--;pump();});
         }
     }
     return {
-        show(img,blob){
-            const job={img,blob,version:epoch};
+        show(img,row){
+            const job={img,row:row instanceof Blob?{blob:row}:row,version:epoch};
             if(observer){pending.set(img,job);observer.observe(img);}
             else{queue.push(job);pump();}
         },
