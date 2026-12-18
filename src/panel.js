@@ -2,7 +2,7 @@ import {trialMarkup} from './illustration/nai-trial-view.js';
 import {layoutStrip} from './daily/interface.js';
 import {comfyParametersMarkup} from './comfy-parameters-view.js';
 import {referenceStyleTestMarkup} from './reference-style-test-view.js';
-import {connectionPanel,generationCategoryNavigation} from './connection-panel.js?v=315';
+import {connectionPanel,generationCategoryNavigation} from './connection-panel.js?v=320';
 import {COMIC_LAYOUTS} from './comics.js';
 import {portraitWorkbenchMarkup} from './portrait-view.js';
 import {artReviewMarkup} from './art-review.js';

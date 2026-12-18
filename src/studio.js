@@ -34,14 +34,15 @@ import {archiveScope} from './identity.js';
 import {FANDOM_WORK_TYPES, adaptedDrawingCard, configuredFandomWorks, fandomCardKey, mergeFandomLooks, readDrawingCanon, scopeFandom} from './fandom.js';
 import {sourceAt, prose, optionalLooks, priorContext, withPassage, withPassages, passageRanges, passageKey} from './scene.js?v=315';
 import {createPassagePicker} from './passage-picker.js';
-import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=317';
+import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=320';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
-import {createProfiles} from './profiles.js?v=317';
+import {scanSettings} from './archive/scan-api.js';
+import {createProfiles} from './profiles.js?v=320';
 import {thumbnailView} from './thumbnail-view.js?v=317';
 import {pictureLibrary,historyMatches} from './library.js?v=317';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=317';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=320';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -4333,7 +4334,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
         showTaskPreset();showComfyWorkflow(stored.comfyWorkflow);comfyProfiles?.refresh();styleProfiles?.refresh();queueView?.refresh();
         automatic?.settingsChanged();void vibeView?.refresh();comicView.invalidate();void refresh(true);
     }
-    const profiles=createProfiles({host,field,context,downloadBlob,connection:()=>readConnections({vision:true})});
+    let scanConfig;
+    const profiles=createProfiles({host,field,context,downloadBlob,scanConnection:()=>scanConfig.resolve(),scanLimit:()=>settings().visionRetryLimit??5,connection:()=>readConnections({vision:true})});
     const restoreLegacyButtons=wandOnly(document);
     function initializeWorkbench() {
         styleProfiles=createStyleProfilesView({host,field,settings,save,capture:captureStyleProfile,onApply:applyStyleProfile,
@@ -4764,7 +4766,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         action('close', () => dialog.close());
         field('pageBack').onclick=()=>navigation.stepBack(go,()=>sharedTheme.links.exit(dialog,field('close'),true));
         action('cancel', () => job?.abort('user'));
-        action('save', () => { readConnections({persist:true}); saveDraw(); notify('连接与偏好已保存。'); });
+        action('save', () => { scanConfig.persist(); readConnections({persist:true}); saveDraw(); notify('连接与偏好已保存。'); });
         action('resetDraw', () => { setDraw(); saveDraw(); setStatus('已恢复绘图默认值。'); });
         action('presetApply', applyDrawPreset);
         action('presetSave', storeDrawPreset);
@@ -4772,6 +4774,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         comicView.bind();
         comicHistory.bind();
         chatArt.bind();
+        scanConfig=scanSettings({field,text,checked,settings,save,readKey,writeKey,vision:()=>readConnections({vision:true})});
         profiles.bind();
         action('galleryTasks',()=>go('tasks'));
         action('resumePictureWork',()=>openHistoryRevision(true));

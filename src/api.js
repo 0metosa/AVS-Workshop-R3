@@ -187,7 +187,7 @@ function serviceError(status, payload, key = '') {
     return error;
 }
 
-async function request(url, key, body, signal, read, protocol) {
+export async function request(url, key, body, signal, read, protocol) {
     const ctl = new AbortController();
     const stop = () => ctl.abort(signal.reason);
     if (signal?.aborted) stop();

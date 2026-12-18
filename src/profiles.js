@@ -1,3 +1,4 @@
+import {scanBatches,runBatches} from './archive/scan-job.js';
 import {archiveScope} from './identity.js';
 import {roster,scan,evidence} from './archive-scan.js';
 
@@ -99,7 +100,7 @@ function describe(s){
     }
     return lines.join(' · ')||'这条快照没有可显示的描述。';
 }
-export function createProfiles({host,field,context,downloadBlob,connection}){
+export function createProfiles({host,field,context,downloadBlob,connection,scanConnection,scanLimit}){
     const access=store(host),doc=host.document;
     let panel,controller,session,watch,core;
     const $=name=>panel.querySelector('[data-p="'+name+'"]');
@@ -188,6 +189,9 @@ export function createProfiles({host,field,context,downloadBlob,connection}){
             $('facts').textContent=snapshots.length?describe(snapshots[0][1]):'暂无历史快照';
             note.value=notes[id]?.text||'';use.checked=!!notes[id]?.use;
             hits.replaceChildren();
+            $('analysis').replaceChildren();
+            $('scanConsent').checked=false;
+            $('ai').disabled=!!blocked;
             for(const hit of blocked?[]:evidence(rows,id,start)){
                 const b=doc.createElement('button');b.type='button';b.textContent='#'+hit.floor+' · '+hit.text;
                 b.onclick=guard(()=>{note.value=(note.value+'\n'+hit.text).trim().slice(0,1200);});
@@ -256,6 +260,51 @@ export function createProfiles({host,field,context,downloadBlob,connection}){
                 if(controller===job){controller=null;$('scan').disabled=false;$('pause').hidden=true;}
             }
         });
+        $('from').value='0';$('to').value=String(ctx.chat.length-1);
+        $('route').onclick=guard(()=>{
+            const r=scanConnection();
+            info((r.separate?'独立扫楼':'共用视觉模型')+' · '+new URL(r.url).host+' · '+r.model);
+        });
+        $('ai').onclick=guard(async()=>{
+            if(controller)return;
+            const target=active.find(p=>p.id===person.value);
+            if(!target)throw Error('请先选择可编辑角色。');
+            const route=scanConnection();
+            const from=$('from').valueAsNumber,to=$('to').valueAsNumber;
+            if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<from||to>=ctx.chat.length)
+                throw Error('请检查起止楼层。');
+            if(!$('scanConsent').checked)throw Error('请确认向所选服务发送匹配文段。');
+            $('scanConsent').checked=false;
+            const job=controller=new AbortController();
+            const alive=()=>valid()&&person.value===target.id;
+            const lock=['ai','scan','person','add','import','from','to','mode'];
+            lock.forEach(k=>$(k).disabled=true);
+            $('pause').hidden=false;$('analysis').replaceChildren();
+            try{
+                const {rows:matched}=await scan({chat:ctx.chat.slice(0,to+1),people:active,mode:$('mode').value==='full'?'full':'smart',
+                    cache,valid:alive,signal:job.signal,progress:(i,n)=>info('本地筛选 '+i+'/'+n),checkpoint:async()=>{}});
+                const batches=scanBatches(matched,from,to,target.id);
+                if(!batches.length){info('未找到明确匹配的句子，没有调用 API。可尝试全部楼层模式。');return;}
+                const prefix='ai:'+key+':'+target.id+':';
+                const results=await runBatches({name:target.name,batches,route,valid:alive,signal:job.signal,
+                    load:id=>access(prefix+id),store:(id,r)=>access(prefix+id,r),notify:info,limit:scanLimit()});
+                if(!alive())return;
+                for(const r of results.sort((a,b)=>b.floor-a.floor)){
+                    const b=doc.createElement('button');b.type='button';
+                    const text=[r.appearance,r.outfit].filter(Boolean).join(' · ');
+                    b.textContent='#'+r.floor+' '+text;
+                    b.onclick=guard(()=>{
+                        const next=(note.value+'\n'+text).trim();
+                        if(next.length>1200)throw Error('补充超过 1200 字，请先精简内容。');
+                        note.value=next;
+                    });
+                    $('analysis').append(b);
+                }
+                info('AI 扫楼完成 · '+results.length+' 条。点选加入补充，核对后再保存。');
+            }finally{
+                if(controller===job){controller=null;lock.forEach(k=>$(k).disabled=false);$('pause').hidden=true;}
+            }
+        });
         $('pause').onclick=()=>controller?.abort();
     }
     function bind(){
@@ -278,12 +327,17 @@ export function createProfiles({host,field,context,downloadBlob,connection}){
             '<p>本地筛选有明确人名的句子，点选加入补充后再保存。每楼最多 12 条，显示最近 60 条。</p>'+
             '<select data-p="mode"><option value="smart">智能 · 外貌与服装</option><option value="recent">最近 50 楼</option><option value="full">全部楼层 · 不限制外貌词</option></select>'+
             '<div><button data-p="scan">本地扫楼</button><button data-p="pause" hidden>暂停</button></div><section data-p="hits"></section></section>'+
+            '<details><summary>AI 扫楼补档</summary><p>默认共用视觉模型，可在设置中单独配置。勾选后发送选中角色名字和范围内的匹配文段，可能分批计费。暂停后复用已完成批次。智能和最近模式按外貌词筛选，楼层以此处范围为准。</p>'+
+            '<button data-p="route">查看当前扫楼连接</button><label>起始楼层<input type="number" min="0" data-p="from"></label><label>结束楼层<input type="number" min="0" data-p="to"></label>'+
+            '<label><input type="checkbox" data-p="scanConsent">确认发送匹配文段并调用 API</label><button data-p="ai">开始 AI 扫楼</button><section data-p="analysis"></section></details>'+
             '<p>旧档案随原聊天保留。本机补充请单独导出。历史正常且启用旧核心时，生图沿用原核心。</p>'+
             '<button data-p="backup">导出原档案</button><button data-p="export">导出补充</button><label>导入补充<input type="file" data-p="import" accept=".json"></label></section>';
         doc.body.append(panel);
         $('close').onclick=()=>panel.close();
         panel.onclose=()=>{
-            host.clearInterval(watch);session=null;controller?.abort();
+            host.clearInterval(watch);session=null;controller?.abort();controller=null;
+            for(const k of ['ai','scan','person','add','import','from','to','mode'])$(k).disabled=false;
+            $('pause').hidden=true;$('analysis').replaceChildren();$('scanConsent').checked=false;
             $('agree').checked=$('repair').checked=false;
             for(const n of panel.querySelectorAll('[data-p]:not([data-p="close"])')){
                 n.onclick=n.onchange=null;

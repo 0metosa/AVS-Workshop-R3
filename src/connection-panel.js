@@ -58,6 +58,19 @@ export function connectionPanel(modelButtons) {
       <label>视觉模型失败后重试<select data-field="visionRetryLimit" data-lock>
         <option value="5">最多 5 次</option><option value="2">最多 2 次</option><option value="0">不重试</option>
         <option value="continuous">持续重试，直到取消（可能重复计费）</option></select></label>
+      <div class="studio-group studio-stack">
+        <h3 class="studio-group-heading">AI 扫楼 API</h3>
+        <label class="studio-check"><input type="checkbox" data-field="scanSeparate">单独配置扫楼 API</label>
+        <p class="studio-note">默认共用视觉模型。此处只影响 AI 扫楼，本地扫楼不调用模型。</p>
+        <div data-field="scanFields" hidden>
+          <label>独立地址<input data-field="scanBase" type="url" autocomplete="off"></label>
+          <label>模型名称<input data-field="scanModel" autocomplete="off"></label>
+          <label>独立密钥<input data-field="scanKey" type="password" autocomplete="off"></label>
+          <p class="studio-note">沿用「在此浏览器记住密钥」偏好。请使用兼容 Chat Completions 的服务。</p>
+        </div>
+        <button type="button" data-field="saveScan">保存扫楼设置</button>
+        <span role="status" data-field="scanStatus"></span>
+      </div>
       <div data-field="themeSettings"></div>
       <div class="studio-group studio-stack" data-field="imageConnectionSection">
         <h3 class="studio-group-heading">生图连接</h3>

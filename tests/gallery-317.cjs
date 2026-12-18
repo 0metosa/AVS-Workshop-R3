@@ -61,6 +61,34 @@ for(const label of ['AVS 状态','AVS 自检','AVS 配置API','AVS 角色审查�
 if(await p.locator('.qr--button:visible').count()!==3||await p.locator('#extensionsMenu button').count()!==1)throw Error('entry count')
 await p.locator('#extensionsMenu button').click()
 console.log('wand OK')
+await p.evaluate(async()=>{
+ const f=k=>document.querySelector('[data-field='+k+']')
+ const el=k=>document.querySelector('[data-p='+k+']')
+ const assert=(v,m)=>{if(!v)throw Error(m)}
+ const wait=async check=>{for(let n=0;n<120;n++){if(check())return;await new Promise(r=>setTimeout(r,25))}throw Error('等待扫楼失败 '+el('status')?.textContent)}
+ assert(!f('scanSeparate').checked&&f('scanFields').hidden,'shared default')
+ const prior=window.fetch,urls=[]
+ window.fetch=async(url,opts)=>{
+   if(!url.startsWith('https://scan.invalid/')&&!url.startsWith('https://shared.invalid/'))return prior(url,opts)
+   urls.push(url)
+   return Response.json({choices:[{message:{content:JSON.stringify({records:[{floor:1490,appearance:'橘色',outfit:''}]})}}]})
+ }
+ f('visionBase').value='https://shared.invalid/v1';f('visionKey').value='shared';f('visionModel').value='normal'
+ for(let pass=0;pass<2;pass++){
+   if(pass){
+     f('scanSeparate').click();assert(!f('scanFields').hidden,'settings not opened')
+     f('scanBase').value='https://scan.invalid/v1';f('scanModel').value='reader';f('scanKey').value='test';f('saveScan').click()
+   }
+   f('profilesOpen').click();await wait(()=>el('body')&&!el('body').hidden&&el('add').onclick)
+   if(!pass){el('name').value='橘猫';el('add').click();await wait(()=>el('person').value)}
+   el('mode').value='full';el('from').value='1490';el('scanConsent').checked=true;el('ai').click()
+   await wait(()=>el('analysis').childElementCount===1)
+   el('close').click();await new Promise(r=>setTimeout(r,70))
+ }
+ assert(urls.join(',')==='https://shared.invalid/v1/chat/completions,https://scan.invalid/v1/chat/completions','wrong routes '+urls)
+ window.fetch=prior
+})
+console.log('scan provider UI passed')
 p.setDefaultTimeout(5000)
 
 
