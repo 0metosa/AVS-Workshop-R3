@@ -193,7 +193,7 @@ export function workshopPanel(samplers) {
           <button class="studio-image-button" type="button" data-field="zoom" aria-label="查看原图"><img data-field="image" alt="本次生成的插画"></button>
           <div class="studio-row studio-actions">
             <button type="button" data-field="previewCamera" data-lock hidden>换个镜头</button>
-            <button type="button" data-field="previewAI" data-lock hidden>按选段重新画</button>
+            <button type="button" data-field="previewAI" data-lock hidden>重新绘制</button>
             <button type="button" data-field="previewSingle" data-lock hidden>改一处</button>
             <button type="button" data-field="redrawPreview" data-lock hidden>原词重画</button>
             <button type="button" data-field="borrowPreviewStyle" data-lock>只借这张的画风</button>
@@ -221,20 +221,6 @@ export function workshopPanel(samplers) {
           <button type="button" data-jump="styles">本轮画风与出图参数</button>
         </details></section>
 
-      <dialog class="studio-library-window studio-brief-window" data-field="freshDialog">
-        <header><h2>按选段重新画</h2><button type="button" data-field="freshBack">返回</button></header>
-        <form class="studio-brief-form" data-field="freshForm">
-          <div class="studio-scroll studio-stack">
-            <p data-field="freshLabel"></p>
-            <label>这次想画什么？<textarea data-field="freshScene" maxlength="800" rows="4" required placeholder="例如，从岸边仰望灯塔，橘猫在船头回望，画面以月色为主"></textarea></label>
-            <p class="studio-note">使用当前工作流和画风，从正文重新编写提示词。原图保留，不沿用旧提示词。</p>
-            <div class="studio-row"><button type="button" data-field="freshAll">全选</button><button type="button" data-field="freshNone">清空选择</button></div>
-            <div data-field="freshParts" class="studio-stack"></div>
-            <p data-field="freshError" role="alert"></p>
-          </div>
-          <footer><button class="studio-primary" type="submit">重新编写并审阅</button></footer>
-        </form>
-      </dialog>
       <dialog class="studio-library-window studio-brief-window" data-field="drawBrief" aria-labelledby="avs-brief-title">
         <header><h2 id="avs-brief-title">本轮想画什么？</h2><button type="button" data-field="drawBriefBack" autofocus>返回</button></header>
         <form class="studio-brief-form" data-field="drawBriefForm">
@@ -612,7 +598,7 @@ export function workshopPanel(samplers) {
             <button type="button" data-field="historyCamera" data-lock hidden>换个镜头</button>
             <button type="button" data-field="historySingle" data-lock hidden>改一处</button>
             <button type="button" data-field="manualRevision" data-lock hidden>只改海报提示词</button>
-            <button type="button" data-field="aiRevision" data-lock hidden>按选段重新画</button>
+            <button type="button" data-field="aiRevision" data-lock hidden>重新绘制</button>
             <button type="button" data-field="recipeCompare" data-lock hidden>以当前配方对照</button>
             <button type="button" data-field="reuse" data-lock>载入原参数到工坊</button>
             <button type="button" data-field="removeImage" data-lock>删除记录</button>

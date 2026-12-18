@@ -14,7 +14,7 @@ const isolated=root=>!!(root?.runtime?.history_quarantined||root?.runtime?.rebui
     root?.runtime?.history_reconcile_pending||root?.runtime?.requires_sync);
 const scopeOf=ctx=>JSON.stringify([archiveScope(ctx),ctx.characters?.[ctx.characterId]?.avatar,ctx.chatMetadata?.integrity]);
 const writableId=id=>typeof id==='string'&&id.length>0&&id.length<200&&!Object.hasOwn(Object.prototype,id);
-function store(host){
+export function store(host){
     let db;
     return async function access(key,value){
         db??=new Promise((resolve,reject)=>{
@@ -314,7 +314,7 @@ export function createProfiles({host,field,context,downloadBlob,connection,scanC
         panel.innerHTML='<header><strong>角色视觉档案</strong><button data-p="close">关闭</button></header>'+
             '<p data-p="warning"></p><p data-p="status" role="status"></p><section data-p="body" hidden>'+
             '<p data-p="separate" hidden></p>'+
-            '<details><summary>内置 CORE 与世界书</summary><p data-p="coreState"></p><p data-p="coreLog" style="white-space:pre-wrap"></p>'+
+            '<details hidden><summary>内置 CORE 与世界书</summary><p data-p="coreState"></p><p data-p="coreLog" style="white-space:pre-wrap"></p>'+
             '<p>仅对之后的新回复录入。会向当前提示词 API 发送剧情、角色资料及按需筛选的规则，可能多次计费并写入聊天。切换聊天或重启后关闭。启用前请备份。</p>'+
             '<label><input type="checkbox" data-p="repair">新角色缺项时追加一次定向补全（额外计费）</label>'+
             '<label><input type="checkbox" data-p="agree">我同意自动调用并保存</label><button data-p="core">开启本聊天自动录入</button></details>'+

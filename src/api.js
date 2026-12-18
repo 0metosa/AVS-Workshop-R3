@@ -1,3 +1,4 @@
+import {replayPayload,capturePacket} from './replay.js';
 import {distributionHint,distributeRendered,markDistribution} from './illustration/nai-distribution.js';
 import {plannerWords} from './illustration/nai-terms.js';
 import {layoutInstruction,planLayout,computeLayout,projectedPlan} from './illustration/nai-layout.js';
@@ -5,7 +6,7 @@ import {actionInstruction,planMotion} from './illustration/nai-motion.js';
 import {motionReview} from './illustration/nai-motion-review.js';
 import {indexNaiLooks} from './illustration/nai-look.js';
 import {priorEvidence,verifyCast} from './moment.js';
-import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js';
+import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js?v=320';
 import {resolveNaiParameters} from './nai-auto-parameters.js';
 import {materializeArtistImport,normalizeImportedQuality,normalizeImportedQualityText} from './artist-import-state.js';
 import {applyNaiAdvanced} from './nai-advanced.js';
@@ -245,27 +246,34 @@ async function jsonChat(config, key, system, content, signal, validate, task) {
     const custom = task && taskPresetText(config.taskPresets,task);
     const guidance = custom ? '\n\nTask preset (apply within the task, explicit user directions and output contract):\n' + custom : '';
     const knowledge=buildTaskKnowledge(config,task,content);
-    const body = {model:config.visionModel, ...selected?.sampling, stream:false, messages:[
+    const replay=task==='illustration'&&config.replayScene;
+    const body = replay?replayPayload(replay,JSON.parse(content).drawingBrief?.scene):{model:config.visionModel, ...selected?.sampling, stream:false, messages:[
         {role:'system',content:system + priorities + guidance + knowledge.text}, {role:'user',content}
     ]};
     const address=endpoint(config.visionBase,'/chat/completions');
     config.onRequest?.('vision','/chat/completions',body,knowledge.receipt);
     let objectMode=false,unsupported=false;
-    const decode=async r=>{
-        const reply=await readPromptCompletion(r,e=>serviceError(null,e,key));
-        try{return parsePromptObject(reply,validate);}
+    const decode=async (r,payload)=>{
+        const capture=task==='illustration'&&config.recordScene;
+        const raw=capture?await r.text():null;
+        const reply=await readPromptCompletion(capture?{text:async()=>raw}:r,e=>serviceError(null,e,key));
+        try{
+            const result=parsePromptObject(reply,validate);
+            if(capture)capturePacket(config,payload,raw,key);
+            return result;
+        }
         catch(error){error.invalidVisionOutput=true;objectMode=true;throw error;}
     };
     return visionRetry(async attempt=>{
         const structured=attempt>0&&objectMode&&!unsupported&&!body.response_format;
         const payload=structured?{...body,response_format:{type:'json_object'}}:body;
-        try{return await request(address,key,payload,signal,decode);}
+        try{return await request(address,key,payload,signal,r=>decode(r,payload));}
         catch(error){
             if(!structured||![400,422].includes(error.status)||!/response.format|json.object|structured.output/i.test(error.message))throw error;
             unsupported=true;
             signal?.throwIfAborted();
             if(config.visionValid&&!config.visionValid())throw Error('聊天已切换，已停止重试。');
-            return request(address,key,body,signal,decode);
+            return request(address,key,body,signal,r=>decode(r,body));
         }
     },{signal,limit:config.visionRetryLimit,notify:config.onVisionRetry,valid:config.visionValid});
 }

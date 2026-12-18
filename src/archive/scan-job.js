@@ -14,7 +14,7 @@ export function scanBatches(rows,start,end,id){
     return batches;
 }
 
-export async function runBatches({name,batches,route,load,store,signal,valid,notify,limit}){
+export async function runBatches({name,batches,route,load,store,signal,valid,notify,limit,description,hint,full,repair}){
     const records=[];
     const guard=()=>{
         signal.throwIfAborted();
@@ -22,14 +22,14 @@ export async function runBatches({name,batches,route,load,store,signal,valid,not
     };
     for(const [index,rows] of batches.entries()){
         guard();
-        const data=JSON.stringify([name,route.url,route.model,rows]);
+        const data=JSON.stringify([name,route.url,route.model,rows,description,hint,full,repair]);
         const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
         const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
         let result=await load(id);
         guard();
         notify('AI 扫楼 '+(index+1)+' / '+batches.length+(result?' · 使用本地结果':''));
         if(!result){
-            result=await scanReply(route,{name,rows},{signal,valid,notify,limit});
+            result=await scanReply(route,{name,rows,description,hint,full,repair},{signal,valid,notify,limit});
             guard();
             await store(id,result);
         }

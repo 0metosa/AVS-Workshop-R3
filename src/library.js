@@ -29,6 +29,7 @@ export function historyMetadata(row,kind='image') {
 
 export function historyMatches(row,kind,filter={}) {
     const metadata=historyMetadata(row,kind);
+    if(filter.inserted&&!metadata.inserted)return false;
     if(kind==='image'&&(filter.media==='illustration'&&row?.poster||filter.media==='poster'&&!row?.poster))return false;
     if (filter.scope && metadata.scope!==filter.scope) return false;
     if (filter.cardKey && metadata.cardKey) { if(metadata.cardKey!==filter.cardKey)return false; }
@@ -134,7 +135,7 @@ export function pictureLibrary(host, name) {
     }
     function card(row){
         const {id,index,model,seed,resultSize,poster,draw}=row;
-        return {...historyMetadata(row),id,index,model,seed,resultSize,
+        return {...historyMetadata(row),seriesId:row.seriesId||row.id,id,index,model,seed,resultSize,
             title:row.title||'',poster:poster?{name:poster.name}:undefined,
             draw:draw?{width:draw.width,height:draw.height}:undefined};
     }
@@ -397,7 +398,7 @@ export function pictureLibrary(host, name) {
             const page=await operation(kind==='comic'?'comicHistory':'cards','readonly',(store,result)=>{
                 const rows = [];
                 let skipped = 0;
-                const unfiltered=!filter.scope&&!filter.cardKey&&!filter.cardScope&&!filter.favorite&&!filter.styleName&&
+                const unfiltered=!filter.inserted&&!filter.scope&&!filter.cardKey&&!filter.cardScope&&!filter.favorite&&!filter.styleName&&
                     filter.from==null&&filter.to==null&&!filter.query&&!['poster','illustration'].includes(filter.media);
                 const scoped=kind==='image'&&filter.scope&&host.IDBKeyRange&&store.indexNames.contains('byScopeDate');
                 const request=scoped
@@ -428,6 +429,21 @@ export function pictureLibrary(host, name) {
         },
         dropComic(id) {
             return editComicHistory(id,record=>({...record,panels:record.panels.map(clearArt)}),true);
+        },
+        async series(row){
+            const id=row.seriesId||row.id;
+            return operation('cards','readonly',(store,result)=>{
+                const rows=[];
+                const scoped=row.scope&&host.IDBKeyRange&&store.indexNames.contains('byScopeDate');
+                const req=scoped?store.index('byScopeDate').openCursor(host.IDBKeyRange.bound([row.scope],[row.scope,[]])):store.index('byDate').openCursor();
+                req.onsuccess=()=>{
+                    const c=req.result;
+                    if(!c)return result(rows);
+                    const card=c.value;
+                    if((card.seriesId||card.id)===id&&(!row.scope||card.scope===row.scope))rows.push(card);
+                    c.continue();
+                };
+            });
         },
         async list(source) {
             const rows = await operation('gallery', 'readonly', (store, result) => {

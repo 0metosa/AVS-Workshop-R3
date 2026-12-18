@@ -14,6 +14,7 @@ await p.evaluate(()=>{
   updateMessageBlock(){window.refreshes++},saveChat:()=>new Promise(resolve=>window.finishSave=resolve)}
   ctx.chat[1466].mes=Array.from({length:24},(_,i)=>'第'+(i+1)+'段 测试正文。').join('<br>');
  window.ctx=ctx;window.hookRender=i=>hook(ctx.chat[i].mes,{messageId:i});
+ ctx.name1='小宇';ctx.characters[0].name='无限回廊';ctx.characters[0].avatar='无限回廊.png';ctx.characters[0].data={character_book:{entries:[{comment:'薇拉角色性格档案',key:['薇拉'],content:'外貌：银发',disable:true},{comment:'林千尺角色构筑',content:'姓名：林千尺'}]}};
  ctx.chatMetadata={};
  let header={extensions:{}};
  ctx.saveChat=()=>{throw Error('unexpected full write')};
@@ -32,7 +33,7 @@ await p.evaluate(()=>{
 const root='./',manifest=require('../manifest.json')
 await p.route('https://test.local/ext/**',r=>{
  const f=root+new URL(r.request().url()).pathname.slice(5)
- if(f.endsWith('src/studio.js'))return r.fulfill({body:fs.readFileSync(f,'utf8').replace('const pictures = pictureLibrary','const pictures = window.lib=pictureLibrary').replace('void run(signal=>illustrate(signal,{source:selected,brief}));','window.freshTest={selected,brief};'),contentType:'text/javascript'})
+ if(f.endsWith('src/studio.js'))return r.fulfill({body:fs.readFileSync(f,'utf8').replace('const pictures = pictureLibrary','const pictures = window.lib=pictureLibrary').replace('return run(signal=>illustrate(signal,{source,brief,previous:replay||repeat?row:null,replay,keepSeed}),true);','window.freshTest={source,brief};'),contentType:'text/javascript'})
  return r.fulfill({path:f,contentType:f.endsWith('.css')?'text/css':'text/javascript'})
 })
 await p.evaluate(async()=>{
@@ -61,6 +62,32 @@ for(const label of ['AVS 状态','AVS 自检','AVS 配置API','AVS 角色审查�
 if(await p.locator('.qr--button:visible').count()!==3||await p.locator('#extensionsMenu button').count()!==1)throw Error('entry count')
 await p.locator('#extensionsMenu button').click()
 console.log('wand OK')
+p.setDefaultTimeout(5000)
+const mob=p.locator('#avs-mobile')
+const shot=async name=>{if(process.env.AVS_SHOTS){await p.waitForTimeout(290);await p.screenshot({path:process.env.AVS_SHOTS+'/'+name+'.png'})}}
+await mob.locator('#brief').waitFor()
+await shot('create')
+await mob.getByText('档案',{exact:true}).click()
+await mob.getByText('薇拉',{exact:false}).first().waitFor()
+await shot('characters')
+await mob.getByText('迁移档案',{exact:true}).click()
+await shot('transfer')
+await mob.locator('dialog [aria-label=关闭]').click()
+await mob.getByText('AI 扫楼补档',{exact:true}).click()
+await shot('scan')
+await mob.locator('dialog [aria-label=关闭]').click()
+await mob.getByText('设置',{exact:true}).click()
+await shot('settings')
+await mob.locator('#q').fill('种子')
+await mob.getByText('重绘保持原种子',{exact:true}).click()
+await mob.getByText('图库',{exact:true}).click()
+await mob.locator('.pic').first().click()
+await mob.getByText('重新绘制',{exact:true}).click()
+await mob.locator('#newBrief').fill('夜晚的海')
+await shot('redraw320')
+await mob.getByText('重新生成提示词',{exact:true}).click()
+require('node:assert/strict').deepEqual(await p.evaluate(()=>[freshTest.source.text,freshTest.brief,JSON.stringify(freshTest).includes('OLD_PROMPT')]),['白色灯塔亮起。\n橘猫站在船上。',{scene:'夜晚的海'},false])
+await mob.getByText('管理全部作品').click()
 await p.evaluate(async()=>{
  const f=k=>document.querySelector('[data-field='+k+']')
  const el=k=>document.querySelector('[data-p='+k+']')
@@ -109,12 +136,7 @@ await el('openImageLibrary').click()
 await p.waitForFunction(()=>document.querySelector('[data-field=history] img')?.naturalWidth>0)
 if(await p.evaluate(()=>document.querySelector('[data-field=historyDetail]').hidden===false))throw Error('eager full preview')
 await el('history').locator('button').first().click()
-await el('aiRevision').click()
-await el('freshNone').click()
-await el('freshParts').locator('input').last().check()
-await el('freshScene').fill('夜晚的海')
-await el('freshForm').locator('button[type=submit]').click()
-require('node:assert/strict').deepEqual(await p.evaluate(()=>[freshTest.selected.selectedText,freshTest.brief,JSON.stringify(freshTest).includes('OLD_PROMPT')]),['橘猫站在船上。',{scene:'夜晚的海'},false])
+await el('closeImageLibrary').click()
 console.log('edit',await p.evaluate(async()=>{
  await lib.setFavorite('image','pic51',true);await lib.renameImage('pic51','title317')
  const scope=JSON.stringify([null,0,'test'])

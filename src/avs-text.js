@@ -1,8 +1,14 @@
 // Native AVS text transport. Account, route, abort signal and JSON belong to
 // the requesting AVS component. Resolve the host transport at dispatch time.
+let goSession;
 export function sendAvsText(host,url,init) {
     if (init?.method!=='POST' || typeof init.body!=='string') throw Error('AVS 文本请求格式不完整。');
     init.signal?.throwIfAborted?.();
+    const target=new URL(url,host.location?.href||'https://localhost/');
+    if(target.origin==='https://opencode.ai'&&target.pathname.includes('/go/')){
+        goSession??='ses_'+Array.from(host.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+        init={...init,headers:{...init.headers,'x-opencode-session':goSession}};
+    }
     return waitForAvsText(init.signal,host.fetch(url,init));
 }
 export function archiveTransport(host,owner,kind,active) {
