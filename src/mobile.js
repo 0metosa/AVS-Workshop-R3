@@ -56,6 +56,15 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     tools.id='tools';
     tools.innerHTML='<slot name="body"></slot><slot name="dock"></slot>';
     main.after(tools);
+    // Modal dialogs must remain rendered even when the tool body is hidden.
+    // A hidden showModal() still makes the rest of the WebView inert.
+    const overlays=doc.createElement('slot');
+    overlays.name='overlays';
+    $('#app').after(overlays);
+    for(const modal of scroll.querySelectorAll(':scope > dialog')){
+        modal.slot=overlays.name;
+        mount.append(modal);
+    }
     scroll.slot='body';dock.slot='dock';mount.append(scroll,dock);
     const titles={draw:'插画高级选项',comic:'剧情漫画',poster:'角色海报',prompts:'提示词与参数',tasks:'任务清单',styles:'画风与方案',gallery:'全部作品',settings:'连接与设置'};
     field('profilesOpen').textContent='原档案与本地扫楼';
@@ -82,7 +91,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     function chrome(){
         const title=route?.title;
         $('#bar').innerHTML=(route?icon('back',pop,'返回')+'<strong class="grow">'+esc(title)+'</strong>':
-            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2</small>')+
+            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.2</small>')+
             (route?.name==='settings'?icon('list',directory,'设置分类'):route?.name==='tasks'?'':icon('list',()=>advanced('tasks'),'任务清单'))+
             icon('x',()=>dialog.close(),'关闭工坊');
         const active=route?({settings:3,gallery:1,styles:page===3?3:0}[route.name]??0):page;

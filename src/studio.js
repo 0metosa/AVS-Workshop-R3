@@ -38,7 +38,7 @@ import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, 
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {scanSettings} from './archive/scan-api.js';
 import {archiveService} from './archive/world.js';
-import {mobileStudio} from './mobile.js?v=321';
+import {mobileStudio} from './mobile.js?v=322';
 import {packetBrief} from './replay.js';
 import {createProfiles,store as profileStore} from './profiles.js?v=320';
 import {thumbnailView} from './thumbnail-view.js?v=317';
@@ -58,7 +58,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js?v=3.2.0';
+import {createChatArtView} from './chat-art.js?v=3.2.2';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
@@ -96,7 +96,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.1';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.2';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});

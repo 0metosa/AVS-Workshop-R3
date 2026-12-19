@@ -211,5 +211,41 @@ console.log('edit',await p.evaluate(async()=>{
  if(await lib.getThumb('pic51')||(await lib.listHistory('image',0,24,{favorite:true})).rows.length)throw Error('stale index')
  return 'ok'
 }))
+
+// R3.2.2 · the main tabs hide the tool body. A modal inside it would
+// block every tap while both the save progress and the exit remain invisible.
+await mob.locator('nav').getByText('图库',{exact:true}).click()
+const art=k=>p.locator('[data-field=chatArt'+k+']')
+const openArt=async()=>{
+ await mob.locator('.pic').first().click()
+ await mob.locator('dialog[open]').getByText('插入正文',{exact:true}).click()
+ await art('Insert').waitFor()
+}
+await openArt()
+await art('Dialog').locator('header [data-av-nav=close]').click()
+await art('Dialog').waitFor({state:'hidden'})
+await openArt()
+await art('Insert').click()
+await p.waitForFunction(()=>typeof window.finishSave==='function')
+await art('Meter').waitFor()
+await art('Background').waitFor()
+await shot('insert322')
+await p.evaluate(()=>window.finishSave())
+await p.waitForFunction(()=>document.querySelector('[data-field=chatArtStep]').textContent.includes('已保存 6/6'))
+await art('Back').click()
+await art('Dialog').waitFor({state:'hidden'})
+await openArt()
+await art('Number').fill('1466')
+await art('Locate').click()
+await p.evaluate(()=>window.finishSave=null)
+await art('Insert').click()
+await p.waitForFunction(()=>typeof window.finishSave==='function')
+await art('Background').click()
+await art('Dialog').waitFor({state:'hidden'})
+await mob.locator('nav').getByText('创作',{exact:true}).click()
+await mob.locator('#brief').waitFor()
+await p.evaluate(()=>window.finishSave())
+await p.waitForFunction(()=>document.querySelector('[data-field=chatArtStep]').textContent.includes('已保存 6/6'))
+console.log('mobile gallery: close, save 1490, background save 1466 OK')
 }finally{await browser.close()}
 })()
