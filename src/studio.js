@@ -38,7 +38,7 @@ import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, 
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {scanSettings} from './archive/scan-api.js';
 import {archiveService} from './archive/world.js';
-import {mobileStudio} from './mobile.js';
+import {mobileStudio} from './mobile.js?v=321';
 import {packetBrief} from './replay.js';
 import {createProfiles,store as profileStore} from './profiles.js?v=320';
 import {thumbnailView} from './thumbnail-view.js?v=317';
@@ -96,7 +96,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.0';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.1';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -469,7 +469,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     }
     function openPreparation(issue) {
         const page=issue?.page??'settings';
-        if(page!==activePage)go(page);
+        if(page!==activePage)go(page,undefined,undefined,issue?.field);
         if(issue?.message&&page==='settings')setStatus(issue.message,'warning');
         let target=issue?.field&&field(issue.field);
         if(issue?.field==='comicManualInputs'){
@@ -2297,9 +2297,10 @@ export function installStudio(host, owner, kind, css, warm=true) {
         field('workBriefBox').hidden=lastCreationKind!=='draw';
         field('workAdd').textContent='将本次'+({draw:'插画',comic:'漫画',poster:'海报'}[lastCreationKind] || '插画')+'加入清单';
     }
-    function go(page, posterId, origin) {
+    function go(page, posterId, origin, anchor) {
         if(!Object.hasOwn(STUDIO_PAGES,page))page='draw';
         try{dialog.avsJourney?.leave(activePage,page);}catch(e){console.warn('AVS 导航历史不可用',e);navigation?.reset();}
+        mobile?.navigate(page,anchor);
         dialog.dataset.activePage=page;
         if(page!==activePage&&!job)field('status').textContent='';
         const enteringComic = page === 'comic' && activePage !== 'comic';
@@ -2339,6 +2340,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         }
         schedulePreparation();
         dialog.avsJourney?.enter(page,posterId||origin,openingPoster,lastCreationPage);
+        if(page==='styles'&&mobile)field('styleBack').textContent='使用当前画风并返回';
         return openingPoster;
     }
 
@@ -5003,7 +5005,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         },true);
         field('creationSetup').onclick=()=>openPreparation(preparationState().missing[0]);
         field('routeLink').onclick=()=>go('settings');
-        field('setupBack').onclick=field('styleBack').onclick=()=>go(navigation.back(lastCreationPage));
+        field('setupBack').onclick=field('styleBack').onclick=()=>mobile?.pop()||go(navigation.back(lastCreationPage));
         for(const button of dialog.querySelectorAll('[data-connection-jump]'))button.onclick=()=>{
             const target=field(button.dataset.connectionJump);
             if(!target||target.hidden)return;

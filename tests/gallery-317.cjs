@@ -50,6 +50,7 @@ await p.evaluate(async()=>{
  req.onupgradeneeded=()=>{
  const g=req.result.createObjectStore('gallery',{keyPath:'id'})
  g.createIndex('byDate','date')
+ g.createIndex('bySource',['source','date','id'])
  for(let i=0;i<52;i++)g.add({id:'pic'+i,blob,scope:JSON.stringify([null,0,'test']),date:i+1,index:1490,text:source.text,source:source.key,plan:{base:'OLD_PROMPT',characters:[]},title:'old'+i})
  }
  req.onsuccess=()=>{req.result.close();ok()};req.onerror=bad
@@ -67,6 +68,68 @@ const mob=p.locator('#avs-mobile')
 const shot=async name=>{if(process.env.AVS_SHOTS){await p.waitForTimeout(290);await p.screenshot({path:process.env.AVS_SHOTS+'/'+name+'.png'})}}
 await mob.locator('#brief').waitFor()
 await shot('create')
+// R3.2.1 · real controls in the shared mobile navigation, no test-only router.
+{
+const tap=t=>mob.getByText(t,{exact:true}).filter({visible:true}).first().click()
+const back=()=>mob.locator('#bar button').first().click()
+const view=mob.locator('[data-field=scroll]')
+const assert=require('node:assert/strict')
+async function check(name){
+ await p.waitForFunction(()=>document.querySelector('#avs-mobile').dataset.tool)
+ const [width,content,height]=await view.evaluate(el=>[el.clientWidth,el.scrollWidth,el.clientHeight])
+ assert(width>0&&height>80&&content<=width+1,'overflow in '+name)
+ assert.equal(await mob.locator('nav [aria-current=page]:visible').count(),1)
+ await shot(name)
+}
+await p.setViewportSize({width:320,height:720})
+await tap('设置')
+for(const [t,name] of [['扫楼 API','scan321'],['视觉模型 API','api321'],['ComfyUI 连接','comfy321'],['上下文楼层数','context321']]){
+ await tap(t)
+ if(name==='scan321'){
+    await mob.locator('[data-field=scanSeparate]').check()
+    await mob.locator('[data-field=scanBase]').waitFor()
+    await mob.locator('[data-field=scanSeparate]').uncheck()
+    await mob.locator('[data-field=saveScan]').click()
+    await mob.locator('[data-field=scanStatus]').getByText(/共用/).waitFor()
+ }
+ await check(name)
+ await back()
+}
+await tap('连接与高级设置')
+await shot('settings321')
+await tap('任务预设与请求记录')
+await check('presets321')
+await view.evaluate(el=>el.scrollTop=76)
+await mob.locator('#bar [aria-label=设置分类]').click()
+await tap('备份与存储空间')
+await check('storage321')
+await back()
+await p.waitForFunction(()=>document.querySelector('[data-field=scroll]').scrollTop>50)
+await tap('创作')
+await mob.locator('#brief').fill('月光')
+for(const [t,name] of [['剧情漫画','comic'],['角色海报','poster'],['提示词与参数','prompts'],['画风与参考图','styles'],['插画高级选项','draw']]){
+ if(!['comic','poster'].includes(name))await tap('剧情插画')
+ await tap(t)
+ await check(name+'321')
+ if(name==='comic'){
+    await mob.locator('[data-field=routeLink]').click()
+    await mob.locator('[data-field=comfyBase]').waitFor()
+    await p.keyboard.press('Escape')
+    await mob.locator('[data-field=comicPlan]').waitFor()
+ }
+ await back()
+}
+await p.setViewportSize({width:900,height:900})
+await mob.locator('#bar [aria-label="任务清单"]').click()
+await check('tasks321')
+await p.keyboard.press('Escape')
+await mob.locator('#brief').waitFor()
+assert.equal(await mob.locator('#brief').inputValue(),'月光')
+await mob.locator('#brief').fill('')
+await p.setViewportSize({width:390,height:820})
+console.log('mobile navigation, scan save, return position and draft OK')
+}
+
 await mob.getByText('档案',{exact:true}).click()
 await mob.getByText('薇拉',{exact:false}).first().waitFor()
 await shot('characters')
@@ -82,7 +145,8 @@ await mob.locator('#q').fill('种子')
 await mob.getByText('重绘保持原种子',{exact:true}).click()
 await mob.getByText('图库',{exact:true}).click()
 await mob.locator('.pic').first().click()
-await mob.getByText('重新绘制',{exact:true}).click()
+await shot('preview')
+await mob.locator('dialog[open]').getByText('重新绘制',{exact:true}).click()
 await mob.locator('#newBrief').fill('夜晚的海')
 await shot('redraw320')
 await mob.getByText('重新生成提示词',{exact:true}).click()
@@ -120,7 +184,7 @@ p.setDefaultTimeout(5000)
 
 
 const el=k=>p.locator('[data-field='+k+']')
-await p.locator('[data-avs-tab=gallery]').click()
+await mob.locator('#bar').getByText('全部作品').waitFor()
 await el('openImageLibrary').click()
 await el('history').locator('button').first().waitFor()
 require('node:assert/strict').equal(await el('history').locator('button').count(),24)

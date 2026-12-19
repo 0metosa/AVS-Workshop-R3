@@ -1,4 +1,20 @@
 export const theme=`
+#tools{display:none}
+.modes{display:flex;background:var(--tile);border-radius:14px;padding:4px;gap:2px}
+.modes button{flex:1;font-size:14px;gap:1px;border-radius:11px;color:#c2c0d0}
+.modes button.current{background:#40365a;color:#e5d9ff;font-weight:650;flex:1.18}
+.modes svg{width:16px}
+button.workflow{max-width:65%;font-size:14px;color:var(--a)}
+.workflow span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.workflow svg{width:17px}
+
+#app.detail #tools{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+#app.detail :is(main,footer,#progress){display:none}
+#app.detail header{padding:7px 10px}
+#app.detail header strong{font-size:clamp(14px,4.5vw,17px);padding-left:2px;letter-spacing:-.01em}
+#app.detail header button{flex:none}
+@media(max-height:540px){#app.detail nav{display:none}#app.detail header{padding-block:0}}
+
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#494854 transparent;-webkit-tap-highlight-color:transparent}::selection{background:#685594;color:white}
 :host{color-scheme:dark;--a:#c5afff;--sub:#aaaab9;--line:#303039;--tile:#23232c;--bg:#17171e;caret-color:var(--a);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 :host{margin:0;background:#101015;color:#f4f2fc;display:grid;place-items:center;height:100%}

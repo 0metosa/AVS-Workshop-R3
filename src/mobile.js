@@ -1,4 +1,4 @@
-import {theme} from './mobile-theme.js';
+import {theme} from './mobile-theme.js?v=321';
 import {archiveScope} from './identity.js';
 import {sourceAt,passageRanges,withPassages} from './scene.js?v=315';
 import {packetBrief} from './replay.js';
@@ -50,33 +50,112 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         prune();
     }
     sheet.oncancel=e=>{e.preventDefault();close();};
-    const back=doc.createElement('button');back.type='button';back.textContent='返回工坊';back.id='avs32-back';
-    dialog.querySelector('header').prepend(back);back.onclick=()=>open(page);
-    function advanced(name,anchor){
-        close();mount.hidden=true;dialog.classList.remove('mobile32');back.hidden=false;go(name);
-        if(anchor)host.requestAnimationFrame(()=>{
-            const target=field(anchor);if(!target)return;
-            for(let p=target;p&&p!==dialog;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
-            target.scrollIntoView({block:'center'});target.focus?.({preventScroll:true});
-        });
+    // Keep one set of live controls, including their listeners and transient files.
+    const scroll=field('scroll'),dock=field('actionDock').parentElement;
+    const tools=doc.createElement('div');
+    tools.id='tools';
+    tools.innerHTML='<slot name="body"></slot><slot name="dock"></slot>';
+    main.after(tools);
+    scroll.slot='body';dock.slot='dock';mount.append(scroll,dock);
+    const titles={draw:'插画高级选项',comic:'剧情漫画',poster:'角色海报',prompts:'提示词与参数',tasks:'任务清单',styles:'画风与方案',gallery:'全部作品',settings:'连接与设置'};
+    field('profilesOpen').textContent='原档案与本地扫楼';
+    const panels=scroll.querySelector('section[data-page="settings"]');
+    const groups=[
+        ['visionBase','视觉模型 API'],['scanSeparate','扫楼 API'],['visionRetryLimit','视觉模型失败重试'],
+        ['comfyBase','生图连接与工作流'],['contextCount','人物来源与上下文'],
+        ['taskPreset','任务预设与请求记录'],['schoolBackup','备份与存储空间'],
+        ['themeSettings','外观偏好'],['toasts','通知与密钥']
+    ];
+    function sectionFor(key){
+        let node=field(key);
+        while(node&&node.parentElement!==panels)node=node.parentElement;
+        return node;
     }
+    let route=null,trail=[],homeTop=0,changing=false;
+    function directory(){
+        show('连接与设置',groups.map(([key,title])=>{
+            const el=sectionFor(key);
+            if(!el||el.hidden||!el.childElementCount)return '';
+            return row(title,'',()=>advanced('settings',key));
+        }).join(''));
+    }
+    function chrome(){
+        const title=route?.title;
+        $('#bar').innerHTML=(route?icon('back',pop,'返回')+'<strong class="grow">'+esc(title)+'</strong>':
+            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2</small>')+
+            (route?.name==='settings'?icon('list',directory,'设置分类'):route?.name==='tasks'?'':icon('list',()=>advanced('tasks'),'任务清单'))+
+            icon('x',()=>dialog.close(),'关闭工坊');
+        const active=route?({settings:3,gallery:1,styles:page===3?3:0}[route.name]??0):page;
+        $('nav').innerHTML=nav.map((t,i)=>button(ic(t)+t,()=>switchTo(i),i===active?'accent':'',i===active?'aria-current="page"':'')).join('');
+        $('#app').classList.toggle('detail',!!route);
+    }
+    function advanced(name,anchor){
+        if(!dialog.classList.contains('mobile32')||scope!==archiveScope(context()))open(0);
+        if(name==='settings'&&!anchor)return directory();
+        enter(name,anchor);
+    }
+    function enter(name,anchor,restore,internal=false){
+        close();
+        if(!route)homeTop=main.scrollTop;
+        else if(!restore&&(name!==route.name||anchor!==route.anchor)){
+            trail.push({...route,top:scroll.scrollTop});
+            if(trail.length>24)trail.shift();
+        }
+        const group=name==='settings'?(anchor&&sectionFor(anchor)||sectionFor('comfyBase')):null;
+        for(const el of panels.children)el.classList.toggle('outside-group',!!group&&el!==group);
+        if(group?.tagName==='DETAILS')group.open=true;
+        const title=group?groups.find(([k])=>sectionFor(k)===group)?.[1]:null;
+        const current=route={name,anchor,title:title||titles[name]};
+        mount.dataset.tool=name;
+        mount.dataset.group=anchor||'';
+        chrome();
+        if(!internal){
+            changing=true;
+            try{go(name);}finally{changing=false;}
+        }
+        scroll.scrollTop=restore?.top||0;
+        $('#bar button').focus({preventScroll:true});
+        host.requestAnimationFrame(()=>{
+            if(current!==route)return;
+            if(restore){scroll.scrollTop=restore.top;return;}
+            if(!anchor)return;
+            const target=field(anchor);
+            for(let p=target;p&&p!==scroll;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+            if(target!==group&&target?.getBoundingClientRect().bottom>scroll.getBoundingClientRect().bottom)
+                target.scrollIntoView({block:'center'});
+        });
+        prune();
+    }
+    function pop(){
+        if(!route)return false;
+        const prev=trail.pop();
+        if(prev)enter(prev.name,prev.anchor,prev);
+        else switchTo(page,homeTop);
+        return true;
+    }
+    function leave(){
+        route=null;trail=[];delete mount.dataset.tool;delete mount.dataset.group;
+        for(const el of panels.children)el.classList.remove('outside-group');
+    }
+    dialog.addEventListener('cancel',e=>{
+        if(e.target===dialog&&route&&!e.defaultPrevented){e.preventDefault();pop();}
+    });
     function reset(){source=null;followLatest=true;marked.clear();brief='';selected=null;group=[];cards=[];tab=0;scanInfo=null;search='';page=0;close();thumbs.clear();}
     function open(i=page){
         if(scope!==archiveScope(context())){reset();scope=archiveScope(context());i=0;}
-        back.hidden=true;mount.hidden=false;dialog.classList.add('mobile32');
+        dialog.classList.add('mobile32');
         if(scope)void archive.load().catch(()=>{});
         switchTo(i);
     }
-    function switchTo(i){close();page=i;main.scrollTop=0;render();}
+    function switchTo(i,top=0){close();leave();page=i;render(top);}
     const nav=['创作','图库','档案','设置'];
-    function render(){
+    function render(top=main.scrollTop){
         const n=++epoch;
         thumbs.clear();
-        $('#bar').innerHTML=`<strong>${ic('logo')}AVS 视觉工坊</strong><small class="grow">R3.2</small>`+icon('list',()=>advanced('tasks'),'任务清单')+icon('x',()=>dialog.close(),'关闭工坊');
-        $('nav').innerHTML=nav.map((t,i)=>button(ic(t)+t,()=>switchTo(i),i===page?'accent':'',i===page?'aria-current="page"':'')).join('');
+        chrome();
         $('footer').innerHTML='';
         main.innerHTML='<p>正在读取…</p>';
-        void guard(async()=>{await [create,gallery,profiles,preferences][page](n);prune();})();
+        void guard(async()=>{await [create,gallery,profiles,preferences][page](n);if(epoch===n)main.scrollTop=top;prune();})();
         progress();
     }
     function progress(){
@@ -111,9 +190,15 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
             if(!source||live.key!==source.key||source.replyRevision!==live.replyRevision)choose(live);
         }catch{source=null;}
         const title=settings().comfyWorkflow?.name||'工作流';
-        main.innerHTML=`<div class="line">${button('<h1>剧情插画</h1>'+ic('down'),()=>show('创作方式',
-            [['插画高级选项','draw'],['剧情漫画','comic'],['角色海报','poster'],['提示词与参数','prompts'],['画风','styles']].map(([t,v])=>row(t,'',()=>advanced(v))).join('')),'')}${button(esc(title.slice(0,18))+ic('down'),workflow)}</div>
-            <div class="box source space"><div class="line">${button((source?'第 '+source.index+' 楼':'选择楼层')+ic('down'),floors,'')}<small id="count"></small>${link('全选',()=>{marked=marked.size===parts.length?new Set():new Set(parts.map((_,i)=>i));sync();})}</div>
+        const toolsMenu=()=>show('插画工具',[
+            ['插画高级选项','分组、张数与快捷参数','draw'],
+            ['提示词与参数','编辑草稿、人物和镜头','prompts'],
+            ['画风与参考图','参考图、工作流参数与画风方案','styles']
+        ].map(([label,desc,id])=>row(label,desc,()=>advanced(id))).join(''));
+        main.innerHTML=`<div class="modes" role="group" aria-label="创作方式">
+            ${button('剧情插画'+ic('down'),toolsMenu,'current','aria-label="剧情插画工具" aria-haspopup="dialog"')}${button('剧情漫画',()=>advanced('comic'), '')}${button('角色海报',()=>advanced('poster'),'')}
+            </div><div class="line space"><h3>绘图文段</h3>${button('<span>'+esc(title)+'</span>'+ic('down'),workflow,'workflow')}</div>
+            <div class="box source"><div class="line">${button((source?'第 '+source.index+' 楼':'选择楼层')+ic('down'),floors,'')}<small id="count"></small>${link('全选',()=>{marked=marked.size===parts.length?new Set():new Set(parts.map((_,i)=>i));sync();})}</div>
             ${source?parts.map((p,i)=>button(`<span class="mark">${ic('ok')}</span>${esc(p.text)}`,()=>{marked.has(i)?marked.delete(i):marked.add(i);sync();},'pick')).join(''):'<p>请先打开有 AI 回复的聊天。</p>'}</div>
             <div class="line space"><h3>画面要求 <span class="muted">（选填）</span></h3>${link(ic('设置')+'绘图设置',()=>show('绘图设置',options().slice(0,7).map(x=>x[1]()).join('')))}</div>
             <textarea id="brief" maxlength="800" aria-label="画面要求" placeholder="描述想要的构图、动作或光线…">${esc(brief)}</textarea>
@@ -137,7 +222,8 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         try{await draw(s,req,row,repeat,keep);}finally{loading=false;progress();}
     }
     function redraw(row,repeat=false){
-        if(mount.hidden){field('imageLibrary').close();open(1);}
+        if(field('imageLibrary').open)field('imageLibrary').close();
+        if(route)open(1);
         const s=originalHistorySource(row);
         if(!s||s.index===null||row.poster)throw Error('请在原聊天、原回复中重绘剧情插画。');
         const packet=row.scenePacket;
@@ -166,12 +252,12 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     }
     async function preview(row){
         if(!row?.blob)throw Error('找不到原图。');
-        if(!dialog.open||mount.hidden||row.scope&&row.scope!==archiveScope(context()))return;
+        if(!dialog.open||route||row.scope&&row.scope!==archiveScope(context()))return;
         if(!group.some(c=>c.id===row.id)){
             const related=await pictures.series(row);
             group=related.length?related:[row];
         }
-        if(!dialog.open||mount.hidden||row.scope&&row.scope!==archiveScope(context()))return;
+        if(!dialog.open||route||row.scope&&row.scope!==archiveScope(context()))return;
         selected=row;version=Math.max(0,group.findIndex(c=>c.id===row.id));
         release();url=host.URL.createObjectURL(row.blob);
         const swap=async i=>{if(i>=0&&i<group.length)await preview(await pictures.getImage(group[i].id));};
@@ -232,7 +318,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
             ['请求 Token 差异',()=>row('查看请求与差异','在图库打开对应作品查看',()=>switchTo(1))],
             ['本地 扫楼 补充 原档案 旧版',()=>row('原档案与本地扫楼','零 Token 检索、导出和手动补充',()=>{close();field('profilesOpen').click();})],
             ['补全 AI 推断 缺项',()=>sw('新角色缺项补全','缺少基础外貌时额外请求一次，可能计费',config.repair,()=>toggle('repair',!config.repair))],
-            ['更多 高级 备份 清理',()=>row('全部高级设置','连接、提示词预设与存储空间',()=>advanced('settings'))]
+            ['更多 高级 备份 清理 通知 密钥 预设 请求 迁移 空间 人物来源',()=>row('连接与高级设置','连接、提示词预设与存储空间',()=>advanced('settings'))]
         ];
     }
     function preferences(){
@@ -319,14 +405,14 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
                 catch(e){if($('#scanLog'))close();render();toast(e.name==='AbortError'?'已暂停，重新打开可继续':e.message);}
             }));
     }
-    function onClose(){close();thumbs.clear();epoch++;selected=null;group=[];actions.clear();}
+    function onClose(){leave();close();thumbs.clear();epoch++;selected=null;group=[];actions.clear();}
     dialog.addEventListener('close',onClose);
     const update=()=>{archive.clear();if(dialog.open){reset();open(0);}else{reset();if(archiveScope(context()))void archive.load().catch(()=>{});}};
     const ctx=context(),event=ctx.eventTypes?.CHAT_CHANGED;
     if(event)ctx.eventSource?.on?.(event,update);
-    return {open,advanced,redraw,completed(row){if(dialog.open&&!mount.hidden){group=[];void guard(()=>preview(row))();}},
-        stage(t){jobText=t;if(dialog.open&&!mount.hidden)progress();},
+    return {open,advanced,redraw,pop,navigate(name,anchor){if(route&&!changing&&route.name!==name)enter(name,anchor,null,true);},completed(row){if(dialog.open&&!route){group=[];void guard(()=>preview(row))();}},
+        stage(t){jobText=t;if(dialog.open)progress();},
         archiveStatus(t){for(const el of root.querySelectorAll('#archiveLog,#scanLog'))el.textContent=t;},
-        dispose(){if(event)ctx.eventSource?.off?.(event,update);onClose();clearTimeout(toastTimer);mount.remove();back.remove();}};
+        dispose(){if(event)ctx.eventSource?.off?.(event,update);onClose();clearTimeout(toastTimer);mount.remove();}};
 
 }
