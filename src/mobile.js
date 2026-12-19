@@ -1,4 +1,4 @@
-import {theme} from './mobile-theme.js?v=321';
+import {theme} from './mobile-theme.js?v=323';
 import {archiveScope} from './identity.js';
 import {sourceAt,passageRanges,withPassages} from './scene.js?v=315';
 import {packetBrief} from './replay.js';
@@ -13,7 +13,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     const doc=host.document,mount=doc.createElement('div'),root=mount.attachShadow({mode:'open'});
     mount.id='avs-mobile';dialog.append(mount);
     const $=q=>root.querySelector(q);
-    root.innerHTML=`<style>${theme}</style><div id="app"><header id="bar"></header><main></main><div id="progress" class="row" role="status"></div><footer></footer><nav></nav></div><dialog></dialog><div id="toast" role="status"></div>`;
+    root.innerHTML=`<style>${theme}</style><div id="app"><header id="bar"></header><div id="insertion" role="status"></div><main></main><div id="progress" class="row" role="status"></div><footer></footer><nav></nav></div><dialog></dialog><div id="toast" role="status"></div>`;
     const main=$('main'),sheet=$('dialog'),thumbs=thumbnailView(host,pictures),mini=thumbnailView(host,pictures);
     const opts=()=>settings().r32??={};
     let page=0,epoch=0,serial=0,source,followLatest=true,parts=[],marked=new Set(),brief='',tab=0,selected,version=0,scope,group=[],cards=[],limit=24,url,toastTimer,globalPage=false,search='',loading,jobText='',scanInfo;
@@ -91,7 +91,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     function chrome(){
         const title=route?.title;
         $('#bar').innerHTML=(route?icon('back',pop,'返回')+'<strong class="grow">'+esc(title)+'</strong>':
-            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.2</small>')+
+            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.3</small>')+
             (route?.name==='settings'?icon('list',directory,'设置分类'):route?.name==='tasks'?'':icon('list',()=>advanced('tasks'),'任务清单'))+
             icon('x',()=>dialog.close(),'关闭工坊');
         const active=route?({settings:3,gallery:1,styles:page===3?3:0}[route.name]??0):page;
@@ -149,7 +149,16 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     dialog.addEventListener('cancel',e=>{
         if(e.target===dialog&&route&&!e.defaultPrevented){e.preventDefault();pop();}
     });
-    function reset(){source=null;followLatest=true;marked.clear();brief='';selected=null;group=[];cards=[];tab=0;scanInfo=null;search='';page=0;close();thumbs.clear();}
+    function insertion(chat,message,step,time,background){
+        const el=$('#insertion');
+        if(!step||chat!==scope){
+            el.replaceChildren();
+            if(background&&dialog.open&&chat===scope&&!sheet.open)toast(message);
+            return;
+        }
+        el.textContent='插入正文 '+step+'/6 · '+time+'　'+message;
+    }
+    function reset(){$('#insertion').replaceChildren();source=null;followLatest=true;marked.clear();brief='';selected=null;group=[];cards=[];tab=0;scanInfo=null;search='';page=0;close();thumbs.clear();}
     function open(i=page){
         if(scope!==archiveScope(context())){reset();scope=archiveScope(context());i=0;}
         dialog.classList.add('mobile32');
@@ -419,7 +428,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     const update=()=>{archive.clear();if(dialog.open){reset();open(0);}else{reset();if(archiveScope(context()))void archive.load().catch(()=>{});}};
     const ctx=context(),event=ctx.eventTypes?.CHAT_CHANGED;
     if(event)ctx.eventSource?.on?.(event,update);
-    return {open,advanced,redraw,pop,navigate(name,anchor){if(route&&!changing&&route.name!==name)enter(name,anchor,null,true);},completed(row){if(dialog.open&&!route){group=[];void guard(()=>preview(row))();}},
+    return {open,advanced,redraw,pop,insertion,navigate(name,anchor){if(route&&!changing&&route.name!==name)enter(name,anchor,null,true);},completed(row){if(dialog.open&&!route){group=[];void guard(()=>preview(row))();}},
         stage(t){jobText=t;if(dialog.open)progress();},
         archiveStatus(t){for(const el of root.querySelectorAll('#archiveLog,#scanLog'))el.textContent=t;},
         dispose(){if(event)ctx.eventSource?.off?.(event,update);onClose();clearTimeout(toastTimer);mount.remove();}};

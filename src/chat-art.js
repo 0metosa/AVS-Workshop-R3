@@ -319,7 +319,7 @@ async function uploadChatArt(host,ctx,blob,id,progress=()=>{}) {
     return path;
 }
 
-export function createChatArtView({host,field,context,busy,uniqueId,confirm,onInserted,notify=()=>{}}) {
+export function createChatArtView({host,field,context,busy,uniqueId,confirm,onInserted,onProgress=()=>{},notify=()=>{}}) {
     const {document,Option}=host;
     let capture, request, target, blocks=[], operating=false, registration, mustChoose=false;
     const uncertainTargets=new WeakMap();
@@ -328,6 +328,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
     let started,stepTimer,stepNumber;
     const elapsed=()=>Math.floor((Date.now()-started)/1000)+' 秒';
     function showStep(){
+        onProgress(request.scope,field('chatArtStatus').textContent,stepNumber,elapsed());
         field('chatArtStep').textContent='保存进度 '+stepNumber+'/6 · 已用 '+elapsed();
     }
     function progress(text,step){
@@ -337,7 +338,10 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         if(!stepNumber&&step!==1)return; // Moving and removing skip the image steps.
         stepNumber=step;
         field('chatArtMeter').hidden=false;
-        field('chatArtProgress').value=step-1;
+        field('chatArtHeading').textContent='正在插入 '+step+'/6';
+        const bar=field('chatArtProgress');
+        bar.setAttribute('aria-valuenow',String(step));
+        bar.firstElementChild.style.width=(step/6*100)+'%';
         showStep();
         if(stepTimer===undefined)stepTimer=setInterval(showStep,1000);
     }
@@ -469,8 +473,14 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         }));
         field('chatArtManage').hidden=!list.children.length;
     }
-    async function perform(action) {
-        if (operating || busy()) return;
+    async function perform(action, inserting=false) {
+        if (operating) return;
+        if (busy()) {
+            field('chatArtMeter').hidden=true;
+            field('chatArtHeading').textContent='等待任务结束';
+            status('当前绘图任务尚未结束，未开始保存。请等任务完成后再试。');
+            return;
+        }
         operating=true;
         started=Date.now();
         stepNumber=0;
@@ -478,12 +488,21 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         field('chatArtInsert').disabled=true;
         for (const name of ['chatArtFloor','chatArtBlock','chatArtPosition','chatArtLocate']) field(name).disabled=true;
         let failed=false;
-        try {refreshAttached();await action();}
+        try {
+            if(inserting){
+                progress('正在检查插入位置…',1);
+                await paintStep(host);
+                if(busy())throw Error('绘图任务已开始，请稍后再插入。');
+            }
+            refreshAttached();
+            await action();
+        }
         catch(error) {failed=true;status(error.message);}
         finally {
             stopTimer();
             if(stepNumber){
-                if(!failed)field('chatArtProgress').value=6;
+                field('chatArtHeading').textContent=failed?'插入未完成':'已保存';
+                onProgress(request.scope,field('chatArtStatus').textContent,0,'',!modal().open);
                 field('chatArtStep').textContent=(failed?'停在第 '+stepNumber+' 步':'已保存 6/6')+' · 用时 '+elapsed();
             }
             field('chatArtBackground').hidden=true;
@@ -514,8 +533,9 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         for(let i=ctx.chat.length-1;i>=0;i--)if(isStory(ctx.chat[i]))choices.push(i);
         if (!choices.length) throw Error('当前聊天里没有可插图的正文。');
         request={...image,scope};
+        field('chatArtHeading').textContent='插入正文';
         field('chatArtMeter').hidden=true;
-        field('chatArtTitle').textContent=image.label+' · R3.2.2 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
+        field('chatArtTitle').textContent=image.label+' · R3.2.3 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
         const floor=field('chatArtFloor'),jump=field('chatArtJump');
         function populate(index,all=false){
             const pos=choices.indexOf(index);
@@ -594,7 +614,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
                 return;
             }
             status(warning||'已插入第 '+target.index+' 楼。');
-        });
+        },true);
     }
     async function appendAutomatic(image,valid,report=()=>{}){
         if(operating||modal()?.open||!valid())throw Error('聊天已变化或正在编辑插图。');

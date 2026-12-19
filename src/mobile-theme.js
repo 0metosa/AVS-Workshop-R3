@@ -1,5 +1,6 @@
 export const theme=`
 #tools{display:none}
+#insertion:not(:empty){padding:10px 16px;background:#352e4b;color:#eee7ff;font-size:14px;line-height:1.5;flex:none;overflow-wrap:anywhere}
 .modes{display:flex;background:var(--tile);border-radius:14px;padding:4px;gap:2px}
 .modes button{flex:1;font-size:14px;gap:1px;border-radius:11px;color:#c2c0d0}
 .modes button.current{background:#40365a;color:#e5d9ff;font-weight:650;flex:1.18}

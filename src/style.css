@@ -2084,3 +2084,15 @@ dialog.avs-local-profiles{box-sizing:border-box;position:fixed;inset:0;margin:au
  #avs-mobile .avs-shortcuts button{padding-inline:8px!important}
 }
 }
+
+@layer avsMobile {
+#avs-mobile [data-field=chatArtDialog] > :is(header,footer,.avs-insert-report){flex:none!important}
+#avs-mobile [data-field=chatArtDialog] > .studio-scroll{flex:1 1 0!important}
+#avs-mobile .avs-insert-report{background:#302943!important;color:#f4efff!important;overflow:auto!important;max-height:32%!important}
+#avs-mobile [data-field=chatArtMeter]:not([hidden]){display:block!important;padding:10px 16px 0!important}
+#avs-mobile [data-field=chatArtStep]{display:block!important;font:600 15px/1.5 system-ui!important;color:#f4efff!important}
+#avs-mobile [data-field=chatArtProgress]{display:block!important;width:100%!important;height:8px!important;background:#564c6b!important;border-radius:6px!important;margin-top:6px!important;overflow:hidden!important}
+#avs-mobile [data-field=chatArtProgress]>div{height:100%!important;background:#cfbaff!important;border-radius:6px!important}
+#avs-mobile .avs-insert-report [data-field=chatArtStatus]:not(:empty){display:block!important;padding:8px 16px 10px!important;color:#ede6ff!important;overflow-wrap:anywhere}
+#avs-mobile [data-field=chatArtStatus]:empty{display:none!important}
+}

@@ -38,14 +38,14 @@ import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, 
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {scanSettings} from './archive/scan-api.js';
 import {archiveService} from './archive/world.js';
-import {mobileStudio} from './mobile.js?v=322';
+import {mobileStudio} from './mobile.js?v=323';
 import {packetBrief} from './replay.js';
 import {createProfiles,store as profileStore} from './profiles.js?v=320';
 import {thumbnailView} from './thumbnail-view.js?v=317';
 import {pictureLibrary,historyMatches} from './library.js?v=320';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=320';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=323';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -58,7 +58,7 @@ import {artistTemplateInput, artistTemplateStatus, setArtistTemplatePart} from '
 import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
-import {createChatArtView} from './chat-art.js?v=3.2.2';
+import {createChatArtView} from './chat-art.js?v=3.2.3';
 import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
@@ -96,7 +96,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.2';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.3';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -330,7 +330,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         confirm:feedback.confirm,prepare:prepareGroup,deliver:deliverGroup,openImage:openGroupImage,pictures,
         journal:illustrationStore,validSource:matches,stage,onModeChange:()=>workspaceLayout.refresh(),
         review:(entries,signal,valid)=>reviewRequests(entries,signal,'审阅分组插画',valid)});
-    const chatArt = createChatArtView({host,field,context,busy:()=>!!job,uniqueId,confirm:feedback.confirm,notify,onInserted:markInsertedArt});
+    const chatArt = createChatArtView({host,field,context,busy:()=>!!job,uniqueId,confirm:feedback.confirm,notify,onProgress:(...args)=>mobile?.insertion(...args),onInserted:markInsertedArt});
     const workTrace=createWorkTrace({document,field,context,pictures,choose:row=>{
         inspect(row);field('historyDetail').scrollIntoView({block:'start'});
     },busy:()=>historyManaging||!!job});

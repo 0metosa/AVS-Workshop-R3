@@ -670,7 +670,14 @@ export function workshopPanel(samplers) {
       </dialog>
 
       <dialog class="studio-library-window studio-insert-window" data-field="chatArtDialog" aria-labelledby="avs-chat-art-title">
-        <header><h2 id="avs-chat-art-title">插入正文</h2><button type="button" data-field="chatArtBack" autofocus>返回</button></header>
+        <header><h2 id="avs-chat-art-title" data-field="chatArtHeading">插入正文</h2><button type="button" data-field="chatArtBack" autofocus>返回</button></header>
+        <div class="avs-insert-report">
+          <div data-field="chatArtMeter" hidden>
+            <strong data-field="chatArtStep"></strong>
+            <div data-field="chatArtProgress" role="progressbar" aria-label="插入正文当前步骤" aria-valuemin="0" aria-valuemax="6"><div></div></div>
+          </div>
+          <p data-field="chatArtStatus" class="studio-note" role="status"></p>
+        </div>
         <div class="studio-scroll studio-stack">
           <p class="studio-note" data-field="chatArtTitle"></p>
           <label>插到哪一楼<select data-field="chatArtFloor"></select></label>
@@ -690,11 +697,6 @@ export function workshopPanel(samplers) {
           </details>
         </div>
         <footer class="studio-stack">
-          <div data-field="chatArtMeter" hidden>
-            <strong data-field="chatArtStep"></strong>
-            <progress data-field="chatArtProgress" aria-label="正文插图已完成步骤" max="6" value="0" style="display:block;width:100%;height:10px;margin-top:5px;accent-color:#0876c9"></progress>
-          </div>
-          <p data-field="chatArtStatus" class="studio-note" role="status"></p>
           <button type="button" data-field="chatArtBackground" hidden>关闭窗口，后台继续</button>
           <button type="button" class="studio-primary" data-field="chatArtInsert">确认插入</button>
         </footer>
