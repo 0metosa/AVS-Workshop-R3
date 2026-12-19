@@ -2059,6 +2059,9 @@ dialog.avs-local-profiles{box-sizing:border-box;position:fixed;inset:0;margin:au
 #avs-mobile .studio-generation-nav button{flex:1}
 #avs-mobile .studio-file{min-height:46px!important;border:1px dashed #71658b!important}
 #avs-mobile [data-field=status]:not(:empty){padding:10px!important}
+#avs-mobile [data-field=progressBox]:not([hidden]){background:#302943!important;border-color:#53456e!important;color:#f4efff!important}
+#avs-mobile [data-field=progressBox] [data-field=progressText]{color:#f4efff!important}
+#avs-mobile [data-field=progressBox] progress{accent-color:#cfbaff!important}
 #avs-mobile :is([data-field=scanStatus],[data-field=archiveStatus]):empty{display:none!important}
 #avs-mobile :is(textarea,input)::placeholder{color:#a7a6b8!important;opacity:1}
 #avs-mobile [data-page=settings]>.studio-group>:is(h3,summary):first-child{display:none!important}

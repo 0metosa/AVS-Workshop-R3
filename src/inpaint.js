@@ -1,4 +1,4 @@
-import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js';
+import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js?v=324';
 import {endpoint,isGptImageModel} from './api.js';
 import {vibeBase64} from './nai-vibe.js';
 import {readPromptCompletion,parsePromptObject} from './planning.js';

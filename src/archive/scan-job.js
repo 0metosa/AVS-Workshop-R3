@@ -1,4 +1,4 @@
-import {scanReply} from './scan-api.js';
+import {scanReply} from './scan-api.js?v=324';
 
 // Prepare a bounded request only from explicitly matched sentences.
 export function scanBatches(rows,start,end,id){

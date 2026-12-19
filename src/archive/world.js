@@ -2,8 +2,8 @@ import {archiveScope,matchingCharacters} from '../identity.js';
 import {replyReader} from '../reply-reading.js';
 import {replyRevision} from '../moment.js';
 import {createAutomaticDrawing} from '../automatic-drawing.js';
-import {scanRoute} from './scan-api.js';
-import {runBatches} from './scan-job.js';
+import {scanRoute} from './scan-api.js?v=324';
+import {runBatches} from './scan-job.js?v=324';
 export {worldIndex,archiveService,exportPeople,mergePeople,extract};
 
 const clean=(s,n=1200)=>typeof s==='string'?s.trim().slice(0,n):'';

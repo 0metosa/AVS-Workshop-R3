@@ -3,7 +3,7 @@ import {archiveScope} from './identity.js';
 import {sourceAt,passageRanges,withPassages} from './scene.js?v=315';
 import {packetBrief} from './replay.js';
 import {thumbnailView} from './thumbnail-view.js?v=317';
-import {mergePeople,exportPeople,extract} from './archive/world.js';
+import {mergePeople,exportPeople,extract} from './archive/world.js?v=324';
 const paths={
 logo:'M12 2 3 18h5l4-7 4 7h5L12 2ZM8 22h8',创作:'M4 20l4-1L21 6l-3-3L5 16zM14 7l3 3M5 2v6M2 5h6',图库:'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 17l5-5 4 4 4-6 5 6M9 7a1 1 0 1 1-2 0 1 1 0 1 1 2 0',档案:'M5 3h15v18H5zM3 7h4m-4 5h4m-4 5h4M15 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M9 17q3.5-7 7 0',设置:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',x:'M6 6l12 12M6 18 18 6',go:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',ok:'M4 12l5 5L20 6',list:'M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10',star:'M10 3Q9 11 2 12q7 1 8 9 1-8 8-9-7-1-8-9M19 2v6m-3-3h6',swap:'M3 8h17l-4-4M21 16H4l4 4',scan:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',back:'M15 5l-7 7 7 7'}
 const ic=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>',esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -91,7 +91,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     function chrome(){
         const title=route?.title;
         $('#bar').innerHTML=(route?icon('back',pop,'返回')+'<strong class="grow">'+esc(title)+'</strong>':
-            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.3</small>')+
+            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.4</small>')+
             (route?.name==='settings'?icon('list',directory,'设置分类'):route?.name==='tasks'?'':icon('list',()=>advanced('tasks'),'任务清单'))+
             icon('x',()=>dialog.close(),'关闭工坊');
         const active=route?({settings:3,gallery:1,styles:page===3?3:0}[route.name]??0):page;

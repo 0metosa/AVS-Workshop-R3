@@ -25,8 +25,9 @@ export async function visionRetry(attempt,{limit=5,signal,notify,valid,sleep=wai
             const delay=Math.max(Math.min(60000,2000*2**Math.min(i,5)),error.retryAfterMs||0);
             if(delay>2147483647)throw error;
             const reason=error?.message||'';
-            const detail=error.invalidVisionOutput&&/^(?:提示词服务|画面|人物|角色|缺少|编写结果)/.test(reason)?reason.slice(0,65):'';
-            const why=detail|| (error.status?'HTTP '+error.status:error.invalidVisionOutput?'输出格式不完整':'连接异常或空响应');
+            const detail=error.invalidVisionOutput&&/^(?:提示词服务|画面|人物|角色|缺少|编写结果|场景结构|分镜应包含)/.test(reason)?reason.slice(0,65):'';
+            const failure=/浏览器无法读取|Failed to fetch/i.test(reason)?'请求未连通，请检查网络和端点授权':/等待服务商超过/.test(reason)?'等待服务超时':'';
+            const why=detail||failure|| (error.status?'HTTP '+error.status:error.invalidVisionOutput?'输出格式不完整':'连接异常或空响应');
             notify?.('视觉模型 · '+why+'，'+Math.ceil(delay/1000)+' 秒后重试 '+(i+1)+(max===Infinity?'':'/'+max));
             await sleep(delay,signal);
         }

@@ -1,4 +1,4 @@
-import {scanBatches,runBatches} from './archive/scan-job.js';
+import {scanBatches,runBatches} from './archive/scan-job.js?v=324';
 import {archiveScope} from './identity.js';
 import {roster,scan,evidence} from './archive-scan.js';
 

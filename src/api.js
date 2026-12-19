@@ -6,7 +6,7 @@ import {actionInstruction,planMotion} from './illustration/nai-motion.js';
 import {motionReview} from './illustration/nai-motion-review.js';
 import {indexNaiLooks} from './illustration/nai-look.js';
 import {priorEvidence,verifyCast} from './moment.js';
-import {sendAvsText,waitForAvsText,stoppedTextError} from './avs-text.js?v=320';
+import {sendAvsText,providerFetch,waitForAvsText,stoppedTextError} from './avs-text.js?v=324';
 import {resolveNaiParameters} from './nai-auto-parameters.js';
 import {materializeArtistImport,normalizeImportedQuality,normalizeImportedQualityText} from './artist-import-state.js';
 import {applyNaiAdvanced} from './nai-advanced.js';
@@ -234,7 +234,7 @@ export async function request(url, key, body, signal, read, protocol) {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
 }
 
-import {visionRetry} from './vision-retry.js?v=317';
+import {visionRetry} from './vision-retry.js?v=324';
 async function jsonChat(config, key, system, content, signal, validate, task) {
     // Image observation has its own contract. Scene presets and their sampling
     // cannot quietly turn reference analysis into creative restyling.
@@ -1037,7 +1037,7 @@ export async function availableModels(base, key, signal, suffix = '/chat/complet
         suffix === IMAGE_PATHS.openai && completion.pathname.endsWith(IMAGE_EDIT_PATH) ? IMAGE_EDIT_PATH : suffix;
     completion.pathname = completion.pathname.slice(0, -currentPath.length) + '/models';
     const headers = key ? {Authorization:'Bearer ' + key} : {};
-    const r = await fetch(completion, {headers, signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),
+    const r = await providerFetch(globalThis,completion, {headers, signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),
         redirect:'error', credentials:'omit'});
     if (!r.ok) throw Error('模型列表响应 HTTP ' + r.status);
     const payload = await r.json();

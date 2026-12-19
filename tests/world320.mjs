@@ -43,3 +43,28 @@ for(const url of ['https://opencode.ai/zen/go/v1','https://other.invalid/go/v1']
  assert.equal(!!headers['x-opencode-session'],url.includes('opencode.ai'));
 }
 console.log('World index, automatic capture, migration, locks, replay and provider isolation passed');
+
+{
+const calls=[];
+const android={crypto,__TAURITAVERN__:{api:{}},fetch:async(url,options)=>{
+ calls.push([url,options]);return Response.json({data:[{id:'test'}]});
+}};
+const {providerFetch}=await import('../src/avs-text.js');
+const base='https://opencode.ai/inference/go/openai/v1';
+const auth={Authorization:'Bearer test'};
+const post={method:'POST',headers:auth,body:'{"model":"test","messages":[]}',credentials:'omit'};
+await providerFetch(android,base+'/models',{headers:auth});
+await sendAvsText(android,base+'/chat/completions',post);
+assert.deepEqual(calls.map(([url])=>url),['/models','/chat/completions'].map(path=>'/proxy/'+encodeURIComponent(base+path)));
+assert.ok(calls[0][1].headers['x-opencode-session']);
+assert.equal(calls[1][1].headers['x-opencode-session'],calls[0][1].headers['x-opencode-session']);
+assert.equal(calls[1][1].headers.Authorization,auth.Authorization);
+assert.equal(calls[1][1].body,post.body);
+await sendAvsText(android,'https://example.invalid/go/v1/chat/completions',post);
+assert.equal(calls[2][0],'https://example.invalid/go/v1/chat/completions');
+assert.equal(calls[2][1].headers['x-opencode-session'],undefined);
+const cancelled=AbortSignal.abort();
+await assert.rejects(async()=>sendAvsText(android,base+'/chat/completions',{...post,signal:cancelled}));
+assert.equal(calls.length,3);
+console.log('Go model lookup, native transport, isolation and cancellation passed');
+}

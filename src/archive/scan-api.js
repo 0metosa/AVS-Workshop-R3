@@ -1,6 +1,6 @@
-import {endpoint, request} from '../api.js?v=320';
+import {endpoint, request} from '../api.js?v=324';
 import {parsePromptObject, readPromptCompletion} from '../planning.js?v=317';
-import {visionRetry} from '../vision-retry.js?v=317';
+import {visionRetry} from '../vision-retry.js?v=324';
 
 // Resolve once per job. A partially configured independent route must never
 // borrow another provider's token or fall back to a different destination.

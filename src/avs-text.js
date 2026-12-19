@@ -3,11 +3,22 @@
 let goSession;
 export function sendAvsText(host,url,init) {
     if (init?.method!=='POST' || typeof init.body!=='string') throw Error('AVS 文本请求格式不完整。');
+    return providerFetch(host,url,init);
+}
+
+// Both model discovery and completions need the native transport. A direct
+// WebView preflight to Go fails before even a valid session reaches the API.
+export function providerFetch(host,url,init) {
     init.signal?.throwIfAborted?.();
     const target=new URL(url,host.location?.href||'https://localhost/');
-    if(target.origin==='https://opencode.ai'&&target.pathname.includes('/go/')){
+    if(target.origin==='https://opencode.ai'&&!target.username&&!target.password&&target.pathname.includes('/go/')){
         goSession??='ses_'+Array.from(host.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
         init={...init,headers:{...init.headers,'x-opencode-session':goSession}};
+        if(host.__TAURITAVERN__?.api){
+            // TauriTavern prompts for trust and strips host-only headers.
+            // Do not resend directly after denial, timeout or an ambiguous write.
+            url='/proxy/'+encodeURIComponent(target.href);
+        }
     }
     return waitForAvsText(init.signal,host.fetch(url,init));
 }

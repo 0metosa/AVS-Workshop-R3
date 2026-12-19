@@ -535,7 +535,7 @@ export function createChatArtView({host,field,context,busy,uniqueId,confirm,onIn
         request={...image,scope};
         field('chatArtHeading').textContent='插入正文';
         field('chatArtMeter').hidden=true;
-        field('chatArtTitle').textContent=image.label+' · R3.2.3 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
+        field('chatArtTitle').textContent=image.label+' · R3.2.4 · '+(artMetadata(host,ctx)?'分楼保存':'兼容模式');
         const floor=field('chatArtFloor'),jump=field('chatArtJump');
         function populate(index,all=false){
             const pos=choices.indexOf(index);

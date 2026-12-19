@@ -1,4 +1,4 @@
-# AVS 视觉工坊 · Android R3.2.3
+# AVS 视觉工坊 · Android R3.2.4
 
 基于 [AVS Project 的 AVS Visual Workshop NG.21](https://github.com/Czwiewie/AVS-Visual-Workshop/tree/d491b04dd61d144421cff19cd4f711ab29412900) 的非官方修改版。原项目署名及 T5 词表许可保留在扩展中。
 
@@ -13,6 +13,7 @@
 
 ## 版本说明
 
+- R3.2.4 在 TauriTavern 中使用内置网络接口连接 OpenCode Go，涵盖模型列表和文本请求。首次连接时请核对授权弹窗中的 https://opencode.ai。
 - R3.2.3 点击「确认插入」后，窗口顶部显示当前步骤、耗时和保存状态。选择「关闭窗口，后台继续」后，可在工坊顶部查看进度。
 - R3.2.2 修复图库点击「插入正文」后窗口不可见、工坊无法点击的问题。插入确认和保存进度独立于高级页面显示。
 

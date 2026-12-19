@@ -1,4 +1,4 @@
-import {extractStyle} from './api.js';
+import {extractStyle} from './api.js?v=324';
 import {readImageMetadata} from './image-metadata.js';
 import {normalizeExtractedStyle} from './style-analysis.js';
 
