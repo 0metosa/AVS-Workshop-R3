@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {applyMossFrame,mossLatent,wideScene} from '../src/moss-frame.js';
+import {applyMossSampler,applyMossFrame,mossLatent,wideScene} from '../src/moss-frame.js';
 import {importComfyWorkflow} from '../src/comfyui.js';
 import {makeImageRequest} from '../src/api.js';
 assert.equal(wideScene('two adults embracing'),false);
@@ -21,7 +21,15 @@ for(const file of process.argv.slice(2)){
             if(moss&&(mode==='landscape'||mode==='auto'&&wide)){
                 for(const g of [expected,saved.graph])Object.assign(g[26].inputs,{width:1248,height:832});
             }
+            applyMossSampler(req,'original');
+            assert.deepEqual(req.body.prompt,makeImageRequest(config,{base:text,negative:'text',characters:[]},null,{seed:330100,count:1}).body.prompt);
+            applyMossSampler(req,'dpmpp_2m');
             applyMossFrame(req,mode,0);
+            if(moss)for(const g of [expected,saved.graph])g[28].inputs.sampler_name='dpmpp_2m';
+            assert.deepEqual(req.body.prompt,expected);
+            assert.deepEqual(req.comfy.workflow,saved);
+            applyMossSampler(req,'euler');
+            if(moss)for(const g of [expected,saved.graph])g[28].inputs.sampler_name='euler';
             assert.deepEqual(req.body.prompt,expected);
             assert.deepEqual(req.comfy.workflow,saved);
             assert.deepEqual(workflow,original);

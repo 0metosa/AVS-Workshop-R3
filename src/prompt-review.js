@@ -90,6 +90,7 @@ export function requestParameterSummary(request){
         const k=Object.values(body.prompt).find(n=>n.class_type==='KSampler')?.inputs;
         const size=body.prompt[k?.latent_image?.[0]]?.inputs;
         return '工作流 · '+request.model+(Number.isInteger(size?.width)&&Number.isInteger(size?.height)?' · '+size.width+'×'+size.height:'')+' · 种子 '+(request.comfy.seed??'由工作流决定')+
+            (k?.sampler_name==='dpmpp_2m'?' · DPM++ 2M':k?.sampler_name==='euler'?' · Euler':'')+
             (k&&Number.isFinite(k.steps)&&Number.isFinite(k.cfg)?' · '+k.steps+' 步 · CFG '+k.cfg:'');
     }
     const size=typeof body?.get==='function'?body.get('size'):body?.size??body?.aspect_ratio;

@@ -9,7 +9,7 @@ const paths={
 logo:'M12 2 3 18h5l4-7 4 7h5L12 2ZM8 22h8',创作:'M4 20l4-1L21 6l-3-3L5 16zM14 7l3 3M5 2v6M2 5h6',图库:'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 17l5-5 4 4 4-6 5 6M9 7a1 1 0 1 1-2 0 1 1 0 1 1 2 0',档案:'M5 3h15v18H5zM3 7h4m-4 5h4m-4 5h4M15 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M9 17q3.5-7 7 0',设置:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',x:'M6 6l12 12M6 18 18 6',go:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',ok:'M4 12l5 5L20 6',list:'M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10',star:'M10 3Q9 11 2 12q7 1 8 9 1-8 8-9-7-1-8-9M19 2v6m-3-3h6',swap:'M3 8h17l-4-4M21 16H4l4 4',scan:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',back:'M15 5l-7 7 7 7'}
 const ic=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>',esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 
-import {mossLatent} from './moss-frame.js';
+import {mossLatent} from './moss-frame.js?v=332';
 export function mobileStudio({host,dialog,context,settings,save,field,go,archive,pictures,draw,inspectArt,scan,busy,stop,insert,downloadBlob,originalHistorySource}){
 
     const doc=host.document,mount=doc.createElement('div'),root=mount.attachShadow({mode:'open'});
@@ -220,6 +220,18 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         ['landscape','横图','适合多人互动和宽阔场景'],
         ['original','跟随工作流','使用导入尺寸，适合锁定参数的网关']
     ];
+    const samplers=[
+        ['original','跟随工作流','沿用导入的采样器，适合锁定参数的网关'],
+        ['euler','Euler','日常版默认，线条较柔和'],
+        ['dpmpp_2m','DPM++ 2M','轮廓更锐利，细节对比更鲜明']
+    ];
+    function samplerMenu(){
+        show('MOSS 采样器',samplers.map(([key,label,desc])=>row(label,desc,()=>{
+            if(busy())throw Error('请等待当前任务结束。');
+            settings().mossSampler=key;save();close();render();
+        },'',(settings().mossSampler||'original')===key?'✓':'')).join('')+
+            '<p>用于新插画和随文配图。原词重画保留原图采样器。</p>');
+    }
     function frameMenu(){
         show('MOSS 插画画幅',frames.map(([key,label,desc])=>row(label,desc,()=>{
             if(busy())throw Error('请等待当前任务结束。');
@@ -245,7 +257,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
             <div class="box source"><div class="line">${button((source?'第 '+source.index+' 楼':'选择楼层')+ic('down'),floors,'')}<small id="count"></small>${link('全选',()=>{marked=marked.size===parts.length?new Set():new Set(parts.map((_,i)=>i));sync();})}</div>
             ${source?parts.map((p,i)=>button(`<span class="mark">${ic('ok')}</span>${esc(p.text)}`,()=>{marked.has(i)?marked.delete(i):marked.add(i);sync();},'pick')).join(''):'<p>请先打开有 AI 回复的聊天。</p>'}</div>
             <div class="line space"><h3>画面要求 <span class="muted">（选填）</span></h3>${link(ic('设置')+'绘图设置',()=>show('绘图设置',options().slice(0,7).map(x=>x[1]()).join('')))}</div>
-            ${mossLatent(settings().comfyWorkflow?.graph)!=null?'<div class="line">'+link('MOSS 画幅 · '+(frames.find(f=>f[0]===settings().mossFrame)?.[1]||'自动')+ic('down'),frameMenu)+'</div>':''}
+            ${mossLatent(settings().comfyWorkflow?.graph)!=null?'<div class="line" style="flex-wrap:wrap">'+link('MOSS 画幅 · '+(frames.find(f=>f[0]===settings().mossFrame)?.[1]||'自动')+ic('down'),frameMenu)+link('采样器 · '+(samplers.find(s=>s[0]===settings().mossSampler)?.[1]||'跟随工作流')+ic('down'),samplerMenu)+'</div>':''}
             <textarea id="brief" maxlength="800" aria-label="画面要求" placeholder="描述想要的构图、动作或光线…">${esc(brief)}</textarea>
             <div class="line">${link('角色档案 · '+(field('useArchive').checked?'已参考':'已关闭'),()=>settingPage('参考角色'))}${link('随文配图 · '+(settings().automaticDrawing?.prepare?'开':'关'),autoDraw)}</div>`;
         $('#brief').oninput=e=>brief=e.target.value;

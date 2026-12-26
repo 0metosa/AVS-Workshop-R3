@@ -26,3 +26,16 @@ export function applyMossFrame(request,mode,count) {
     for(const g of [workflow.graph,request.body.prompt])Object.assign(g[id].inputs,{width:height,height:width});
     request.comfy.workflow=workflow;
 }
+
+export function applyMossSampler(request,choice) {
+    if(!['euler','dpmpp_2m'].includes(choice)||!request.comfy)return;
+    const graph=request.comfy.workflow.graph;
+    if(mossLatent(graph)==null)return;
+    const id=Object.keys(graph).find(key=>graph[key].class_type==='KSampler');
+    const current=graph[id].inputs.sampler_name;
+    if(typeof current!=='string'||current===choice)return;
+    const workflow=structuredClone(request.comfy.workflow);
+    workflow.graph[id].inputs.sampler_name=choice;
+    request.body.prompt[id].inputs.sampler_name=choice;
+    request.comfy.workflow=workflow;
+}
