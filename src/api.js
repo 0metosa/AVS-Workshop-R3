@@ -1,3 +1,5 @@
+import * as author from './author330.js';
+const enhanced=c=>c.imageProtocol==='comfy' && c.avsMode==='author';
 import {replayPayload,capturePacket} from './replay.js';
 import {distributionHint,distributeRendered,markDistribution} from './illustration/nai-distribution.js';
 import {plannerWords} from './illustration/nai-terms.js';
@@ -245,7 +247,7 @@ async function jsonChat(config, key, system, content, signal, validate, task) {
         : '';
     const custom = task && taskPresetText(config.taskPresets,task);
     const guidance = custom ? '\n\nTask preset (apply within the task, explicit user directions and output contract):\n' + custom : '';
-    const knowledge=buildTaskKnowledge(config,task,content);
+    const knowledge=(config.avsKnowledge||buildTaskKnowledge)(config,task,content);
     const replay=task==='illustration'&&config.replayScene;
     const body = replay?replayPayload(replay,JSON.parse(content).drawingBrief?.scene):{model:config.visionModel, ...selected?.sampling, stream:false, messages:[
         {role:'system',content:system + priorities + guidance + knowledge.text}, {role:'user',content}
@@ -391,6 +393,7 @@ export async function shouldIllustrate(config,source,signal){
     return judgement.draw===true;
 }
 export async function planScene(config, key, source, looks, signal, brief) {
+    if(enhanced(config))return author.planScene({...config,avsChat:jsonChat},key,source,looks,signal,brief);
     const protocol = config.imageProtocol || 'nai';
     const compact = protocol === 'nai' && naiFormat(config) === MODELS[0];
     const input = scenePlannerInput(source,looks,config);
@@ -414,6 +417,7 @@ export async function planScene(config, key, source, looks, signal, brief) {
 }
 
 export async function planPoster(config,key,character,brief,signal) {
+    if(enhanced(config))return author.planPoster({...config,avsChat:jsonChat},key,character,brief,signal);
     const protocol = config.imageProtocol;
     const artist = lockedArtistInput(config,protocol);
     const tagMode = protocol==='nai' || protocol==='comfy' && config.comfyPromptMode!=='prose';
@@ -437,6 +441,7 @@ export async function planPoster(config,key,character,brief,signal) {
 }
 
 export async function planComic(config,key,source,looks,spec,signal) {
+    if(enhanced(config))return author.planComic({...config,avsChat:jsonChat},key,source,looks,spec,signal);
     const protocol = config.imageProtocol || 'nai';
     const compact = protocol === 'nai' && naiFormat(config) === MODELS[0];
     const frames=spec.cells.map((cell,index)=>{
@@ -471,6 +476,7 @@ export async function extractPortraitReferences(config,refs,images,signal) {
 }
 
 export async function planPortrait(config,character,design,observations,signal) {
+    if(enhanced(config))return author.planPortrait({...config,avsChat:jsonChat},character,design,observations,signal);
     const artist=lockedArtistInput(config,config.imageProtocol);
     const input={character,design,observations,shotDirection:portraitShotDirection(design),lockedArtistPrompt:artist,selectedStyle:config.referenceDrawing,planningFrame:planningFrame(config)};
     const archive=indexNaiLooks(config.imageProtocol,input,[character]);
@@ -650,6 +656,10 @@ function referenceDirections(protocol, references, defaultStyle) {
 }
 
 export function makeImageRequest(connection, plan, style, options, references = [], styleReference) {
+    if(enhanced(connection)){
+        if(references.length||styleReference)throw Error('当前 ComfyUI 线路未绑定参考图输入，请使用文字参考。');
+        return author.prepare(connection,plan,style,options);
+    }
     connection=resolveNaiConnection(connection);
     assertNaiRelayConnection(connection);
     if (connection.imageProtocol==='openai') {

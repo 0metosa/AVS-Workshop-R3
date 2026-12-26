@@ -9,16 +9,16 @@ export function posterCharacters(summary) {
     return (summary?.characters ?? []).filter(person => {
         const sex = person.identity?.sex ?? person.sex;
         // V4.2.1 lists only admitted female characters and omits sex in the roster.
-        return person.character_id && person.name && !person.blocked && (!sex || sex==='female');
+        return person.character_id && person.name && !person.blocked && (person.worldProfile || !sex || sex==='female');
     }).map(person=>({id:person.character_id,name:person.name}));
 }
 
 export function posterCharacter(summary, id) {
     const profile = summary?.selected;
     const listed = posterCharacters(summary).find(person=>person.id===id);
-    if (!listed || profile?.character_id!==id || profile.identity?.sex!=='female' ||
+    if (!listed || profile?.character_id!==id || (!profile.worldProfile && profile.identity?.sex!=='female') ||
         profile.status?.user_blocked || profile.status?.detached_from_active_timeline) {
-        throw Error('所选女性角色的视觉档案已不可用，请重新选择。');
+        throw Error('所选角色的视觉档案已不可用，请重新选择。');
     }
     const {facts,items} = appearance(profile,false);
     const worn = items.filter(item=>['worn','partial'].includes(item.wearState)).map(({slot,name,design,wearState,members,condition,location})=>({

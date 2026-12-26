@@ -1,5 +1,5 @@
 import {SHOT_ROLE_LIMITS} from './shots.js';
-import {posterCharacter} from './poster.js';
+import {posterCharacter} from './poster.js?v=330';
 
 export const PORTRAIT_REFERENCE_TYPES={expression:'表情与视线',pose:'姿势与动作',camera:'镜头与构图',environment:'环境与场景',lighting:'光影与色彩',outfit:'服饰与套装',accessories:'配饰与鞋袜',hair:'发型与妆容',materials:'材质与纹样',props:'物品与道具',style:'画风与笔触',composite:'综合／自由参考'};
 export const PORTRAIT_FIELDS={camera:'镜头与构图',pose:'姿势与动作',expression:'表情与视线',lighting:'光影与色彩',environment:'环境与物品',styling:'本次造型与参考采用规则'};

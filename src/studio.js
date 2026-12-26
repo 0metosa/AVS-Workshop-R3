@@ -5,11 +5,11 @@ import {createWorkTrace,pictureOrigin} from './daily/provenance.js';
 import {createRecentWorks} from './daily/recent.js';
 import {resumeComicSource,revisionArchive} from './comic/project.js';
 import {currentFrameNotes,blockingSummary,naiPanelMotion} from './comic/continuity.js';
-import {posterOrigin,posterRoster,verifyPosterSelection} from './portrait/entry.js';
+import {posterOrigin,posterRoster,verifyPosterSelection} from './portrait/entry.js?v=330';
 import {createGroupView} from './illustration/group-view.js';
 import {makeBorrowedStyle} from './illustration/borrow-style.js';
 import {installAvsTheme} from './ui-theme.js';
-import {createPromptReview,requestPromptSummary,applyReviewedPrompts,revisionInputs} from './prompt-review.js';
+import {createPromptReview,requestPromptSummary,applyReviewedPrompts,revisionInputs} from './prompt-review.js?v=330';
 import {normalizeNaiAdjustment,resolveNaiParameters} from './nai-auto-parameters.js';
 import {boundStyleParameters} from './style-profiles.js';
 import {NAI_ADVANCED_DEFAULTS,normalizeNaiAdvanced} from './nai-advanced.js';
@@ -34,18 +34,19 @@ import {archiveScope} from './identity.js';
 import {FANDOM_WORK_TYPES, adaptedDrawingCard, configuredFandomWorks, fandomCardKey, mergeFandomLooks, readDrawingCanon, scopeFandom} from './fandom.js';
 import {sourceAt, prose, optionalLooks, priorContext, withPassage, passageKey} from './scene.js?v=315';
 import {createPassagePicker} from './passage-picker.js';
-import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=324';
+import {MODELS, MODEL_NAMES, OFFICIAL_NAI, IMAGE_PATHS, STYLE_FIELDS, SAMPLERS, DRAW_DEFAULTS, knownNaiModel, isGptImageModel, endpoint, extractStyle, analyzeArtistTemplate, searchFandom, planScene, planComic, planPoster, rewriteScene, scanComicArt, generate as generateImage, generatedImageInfo, drawOptions, compileImagePrompt, makeImageBody, makeImageRequest, identityImageLimit, supportsStyleImage, availableModels} from './api.js?v=330';
 import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
-import {scanSettings} from './archive/scan-api.js?v=324';
-import {archiveService} from './archive/world.js?v=324';
-import {mobileStudio} from './mobile.js?v=324';
+import {scanSettings} from './archive/scan-api.js?v=330';
+import {localWardrobe,withLocalPeople} from './archive/portraits.js';
+import {archiveService} from './archive/world.js?v=330';
+import {mobileStudio} from './mobile.js?v=330';
 import {packetBrief} from './replay.js';
 import {createProfiles,store as profileStore} from './profiles.js?v=324';
 import {thumbnailView} from './thumbnail-view.js?v=317';
 import {pictureLibrary,historyMatches} from './library.js?v=320';
 import {createAcademyFeedback} from './theme.js';
 import {chatPresetManager, presetNames, visionPreset} from './presets.js';
-import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=323';
+import {workshopPanel, CANVASES, STUDIO_PAGES, studioPageGroup} from './panel.js?v=330';
 import {DRAW_BRIEF_FIELDS, readDrawBrief} from './planning.js';
 import {DEFAULT_ART_LABEL, readArtistString, REFERENCE_TECHNIQUE_FIELDS} from './anime-art.js';
 import {REFERENCE_SIGNATURE_FIELDS} from './style-analysis.js';
@@ -59,14 +60,14 @@ import {readImageMetadata} from './image-metadata.js';
 import {createEmbeddedStyleView} from './embedded-style-view.js';
 import {importComfyWorkflow, comfyWorkflowChoices, comfySeedBinding, validateComfyWorkflow, testComfyConnection, checkComfyWorkflow, inspectComfyServer} from './comfyui.js';
 import {createChatArtView} from './chat-art.js?v=3.2.4';
-import {posterCharacters, posterCharacter, posterOptions} from './poster.js';
+import {posterCharacters, posterCharacter, posterOptions} from './poster.js?v=330';
 import {TASK_PRESETS, taskPresetText, requestPreview} from './task-presets.js';
 import {createRevisionView} from './revision-view.js?v=315';
 import {createStyleProfilesView} from './style-profiles-view.js';
 import {createWorkQueue} from './work-queue.js';
 import {createWorkQueueView} from './work-queue-view.js';
 import {direct,gate,remember} from './lite-policy.js';
-import {shouldIllustrate} from './api.js?v=324';
+import {shouldIllustrate} from './api.js?v=330';
 import {createAutomaticDrawing} from './automatic-drawing.js';
 import {createStorageView} from './storage-view.js?v=3.1.5';
 import {createComfyProfilesView} from './comfy-profiles-view.js';
@@ -82,10 +83,10 @@ import {createNaiStyleCache} from './nai-style-cache.js';
 import {scenePlanKey,sceneStructureSummary} from './scene-plan-state.js';
 import {normalizeStoredReferenceStyles} from './reference-style-state.js';
 import {createPortraitView} from './portrait-view.js';
-import {portraitSubject,portraitLabel,portraitArchiveCharacter,referenceSignature} from './portrait-project.js';
+import {portraitSubject,portraitLabel,portraitArchiveCharacter,referenceSignature} from './portrait-project.js?v=330';
 import {referenceSelectionMap,referenceRegionDetails} from './reference-selection.js';
-import {planPortrait,extractPortraitReferences} from './api.js?v=324';
-import {reviewArtwork} from './api.js?v=324';
+import {planPortrait,extractPortraitReferences} from './api.js?v=330';
+import {reviewArtwork} from './api.js?v=330';
 import {createArtReview} from './art-review.js';
 import {styleImagePreference,wantsStyleImage} from './request-style-trace.js';
 import {creationReadiness} from './creation-readiness.js';
@@ -96,7 +97,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js?v=324';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.8.0-ng.21-r3.2.4';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.10.5-r3.3.0';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -231,7 +232,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     let briefSource, briefRetry;
     let lastNaiPortrait, draftStyle, draftReference, draftUserDirected = false, artistDraftTemplate, qualityTouched=false;
     let artistDraftImportedRecipe,artistImportBatch,artistImportIndex=0,artistImportEpoch=0;
-    let draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
+    let originalDraft,draftSceneStructure,draftSceneStructureKey,draftNaiOrder;
     const thumbnailUrls = [], tiles=thumbnailView(host,pictures);
     const roleBindings = new WeakMap();
     const requestLog = {};
@@ -389,12 +390,12 @@ export function installStudio(host, owner, kind, css, warm=true) {
     const portraitView=createPortraitView({host,field,library:pictures,
         isOpen:()=>!!dialog?.open&&activePage==='poster'&&!disposed,pending:()=>illustrationStore.list(),openTasks:()=>go('tasks'),scope:()=>archiveScope(context()),person:()=>text('posterPerson'),busy:()=>!!job,
         run,uniqueId,status:setStatus,environmentKey:portraitEnvironmentKey,temporaryStyleKey:()=>borrowedStyle.keyFor('poster'),templates:()=>settings().portraitTemplates??[],saveTemplates:list=>{settings().portraitTemplates=list;save();},confirm:feedback.confirm,download:downloadBlob,
-        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{const bridge=profiles.external(context())??await profiles.read(context());return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
+        cardKey:()=>fandomCardKey(context()),readWardrobe:async id=>{if(id?.startsWith('world:'))return localWardrobe(await archive.load(),id);const bridge=profiles.external(context())??await profiles.read(context());return typeof bridge?.wardrobeDetail==='function'?bridge.wardrobeDetail(id):{outfits:[]};},
         onAnalyze:analyzePortraitProject,onPrepare:preparePortraitProject,
         onGenerate:(prepared,signal)=>drawPoster(signal,undefined,prepared.plan,prepared)});
     const artworkReview=async(row,signal)=>{
         const connection=readConnections({vision:true});if(!connection.visionKey||!connection.visionModel)throw Error('请配置支持读图的视觉提示词 API。');
-        return reviewArtwork(connection,await raster(row.blob,1200),{plan:row.requestPlan,design:row.posterDesign,approvedPrompts:row.promptReview?.fields,archive:row.archiveSnapshot},signal);
+        return reviewArtwork({...connection,visionRetryLimit:0},await raster(row.blob,1200),{plan:row.requestPlan,design:row.posterDesign,approvedPrompts:row.promptReview?.fields,archive:row.archiveSnapshot},signal);
     };
     const workspaceLayout=createWorkspaceLayout({host,field,page:()=>activePage,busy:()=>!!job,portraitAction:()=>portraitView.primaryAction()});
     const comicReview=createArtReview({document,field,prefix:'comic',getCurrent:()=>comicView.imageForEdit(),analyze:artworkReview,
@@ -754,6 +755,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     function readConnections({vision = false, image = false, persist = false, task} = {}) {
         const stored = settings();
         const connection = Object.fromEntries(Object.keys(defaults).map(key => [key, text(key)]));
+        connection.avsMode=stored.avsMode==='classic'?'classic':'author';
         const other = connection.imageProvider === 'other';
         for (const kind of keyKinds) connection[kind + 'Key'] = text(kind + 'Key');
         connection.taskPresets = {...stored.taskPresets};
@@ -1871,7 +1873,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const bridge=originalBridge??await profiles.read(context());
         if (typeof bridge?.fullInspector!=='function') throw Error('请先启用配套的 AVS 角色视觉档案。');
         const origin=posterOrigin(context());
-        const summary=await bridge.fullInspector(id);
+        const summary=withLocalPeople(await bridge.fullInspector(id?.startsWith('world:')?undefined:id),await archive.load(),id);
         posterOrigin(context(),origin);
         if(originalBridge!==profiles.external(context()))throw Error('档案实例已更换，请重新选择角色。');
         if(id)verifyPosterSelection(summary,id);
@@ -1885,7 +1887,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (scope!==posterScope) field('posterBrief').value = '';
         posterScope = scope;
         posterPeople = [];
-        select.replaceChildren(new Option('请选择女性角色',''));
+        select.replaceChildren(new Option('请选择角色',''));
         status.textContent=scope?'正在读取角色档案…':'请先打开留有视觉档案的角色聊天。';
         syncPosterControls();paintPoster();
         if(!scope){await portraitView.activate();return {ok:false,error:status.textContent};}
@@ -1899,7 +1901,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
             select.append(...people.map(person=>new Option(person.display,person.id)));
             if(people.some(person=>person.id===prior))select.value=prior;
             else if(!prior&&people.length===1)select.value=people[0].id;
-            status.textContent=people.length ? ('') : '本聊天还没有可用的女性角色视觉档案。';
+            status.textContent=people.length ? ('') : '本聊天还没有可用的角色视觉档案。';
             const id=select.value;
             syncPosterControls();paintPoster();
             await portraitView.activate();
@@ -2498,7 +2500,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (job) for (const node of card.querySelectorAll('[data-lock]')) node.disabled = true;
     }
     function setDraft(plan, source = null, applyStyle = true, savedStyle, savedReference) {
-        draftSceneStructure=undefined;draftSceneStructureKey=undefined;draftNaiOrder=undefined;
+        originalDraft=undefined;draftSceneStructure=undefined;draftSceneStructureKey=undefined;draftNaiOrder=undefined;
         draftAnchor = source;
         draftStyle = savedStyle ? structuredClone(savedStyle) : undefined;
         draftReference = savedReference && (savedReference.history || savedStyle?.reference) ? structuredClone(savedReference) : undefined;
@@ -2515,6 +2517,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         for (const role of plan.characters) addRole(role);
         showShot(plan);
         draftSceneStructureKey=scenePlanKey(getDraft());
+        originalDraft=plan;
         draftSceneStructure=plan.sceneStructure ? structuredClone(plan.sceneStructure) : undefined;
         field('sceneStructureBox').hidden=!draftSceneStructure;
         field('sceneStructureSummary').textContent=sceneStructureSummary(plan);
@@ -2552,6 +2555,9 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const shot = shotInputs(field('shotFields'));
         const interactions = Array.from(field('shotActions').children).filter(row => !row.hidden).map(shotInputs);
         const current={...draft,...normalizeShot({shot,interactions,characters},characters)};
+        if(originalDraft&&scenePlanKey(current)===draftSceneStructureKey&&settings().avsMode!=='classic'&&currentProtocol()==='comfy'){
+            return {...originalDraft,...current,characters:characters.map((role,i)=>({...originalDraft.characters[i],...role}))};
+        }
         if(draftSceneStructure && scenePlanKey(current)===draftSceneStructureKey) return {...current,sceneStructure:structuredClone(draftSceneStructure)};
         if(draftSceneStructure)field('sceneStructureNote').textContent='你已修改画面或动作，旧自动关系已停用；本轮按当前填写的内容生成。重新提取草稿可更新关系。';
         return current;
@@ -2948,6 +2954,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         },visionValid:connection.visionValid,onVisionRetry:connection.onVisionRetry,planningDraw,referenceStyle:!!style?.reference,referenceDrawing:style},
             connection.visionKey,source,looks,signal,brief);
         if (!matches(source)) throw Error('原楼层已变更，请重新选择。');
+        if(plan.skipIllustration)throw Object.assign(Error('此回复没有适合自动配图的新画面。'),{code:'PROMPT_REVIEW_CANCELLED'});
         return plan;
     }
     async function drawingLooks(source,connection,signal,brief) {
@@ -3065,7 +3072,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if (imageProtocol==='comfy') {
             endpoint(connection.comfyBase,IMAGE_PATHS.comfy);
             return {...connection,imageProtocol,imageProvider,generationCategory:'comfy',imageKey:connection.comfyKey,imageBase:connection.comfyBase,
-                imageModel:record.model,comfyWorkflow:record.comfyWorkflow,comfyPromptMode:record.comfyPromptMode};
+                avsMode:record.avsMode||'classic',imageModel:record.model,comfyWorkflow:record.comfyWorkflow,comfyPromptMode:record.comfyPromptMode};
         }
         const kind = nativeProtocols.includes(imageProtocol) ? imageProtocol : imageProvider === 'other' ? 'other' : 'nai';
         const historyCategory=generationCategory({imageProtocol,imageProvider,imageModel:record.model});
@@ -3235,7 +3242,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         }
         if (request.comfy) {
             const {workflow,mode,positive,negative}=request.comfy;
-            Object.assign(result,{comfyWorkflow:workflow,comfyPromptMode:mode,plan:{base:positive,negative,characters:[]}});
+            Object.assign(result,{avsMode:connection.avsMode||'classic',comfyWorkflow:workflow,comfyPromptMode:mode,plan:{base:positive,negative,characters:[]}});
         }
         if (plan.shot) result.requestPlan={shot:plan.shot};
         return result;
@@ -3369,7 +3376,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         if((previous?.cardKey&&previous.cardKey!==cardKey)||(approved?.cardKey&&approved.cardKey!==cardKey))throw Error('请切回原角色卡再制作海报。');
         const valid=()=>scope===archiveScope(context()) && cardKey===fandomCardKey(context()) && (!!previous || id===text('posterPerson')) &&
             (!approved?.environment||approved.environment===portraitEnvironmentKey());
-        if (!scope || !id || previous && previous.poster.scope!==scope) throw Error('请在该档案所属聊天中选择女性角色。');
+        if (!scope || !id || previous && previous.poster.scope!==scope) throw Error('请在该档案所属聊天中选择角色。');
         const parent=previous??approved?.parent;
         async function readParent(){
             if(!parent?.id)return;
@@ -5016,7 +5023,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         };
         go('draw');
         mobile=mobileStudio({host,dialog,settings,save,context,field,go,archive,pictures,originalHistorySource,downloadBlob,
-            scan:()=>scanConfig.resolve(),stop:()=>job?.abort(),busy:()=>!!job,insert:openImageInsertion,
+            inspectArt:row=>run(signal=>artworkReview(row,signal),true),scan:()=>scanConfig.resolve(),stop:()=>job?.abort(),busy:()=>!!job,insert:openImageInsertion,
             draw:(source,scene,row,repeat,keepSeed)=>{
                 if(!matches(source))throw Error('原文或回复版本已变，请重新选择。');
                 const replay=!repeat&&row?.scenePacket;

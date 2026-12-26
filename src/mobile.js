@@ -3,12 +3,13 @@ import {archiveScope} from './identity.js';
 import {sourceAt,passageRanges,withPassages} from './scene.js?v=315';
 import {packetBrief} from './replay.js';
 import {thumbnailView} from './thumbnail-view.js?v=317';
-import {mergePeople,exportPeople,extract} from './archive/world.js?v=324';
+import {groups as dossierGroups,dossier} from './archive/dossier.js';
+import {mergePeople,exportPeople,extract} from './archive/world.js?v=330';
 const paths={
 logo:'M12 2 3 18h5l4-7 4 7h5L12 2ZM8 22h8',创作:'M4 20l4-1L21 6l-3-3L5 16zM14 7l3 3M5 2v6M2 5h6',图库:'M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 17l5-5 4 4 4-6 5 6M9 7a1 1 0 1 1-2 0 1 1 0 1 1 2 0',档案:'M5 3h15v18H5zM3 7h4m-4 5h4m-4 5h4M15 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M9 17q3.5-7 7 0',设置:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',x:'M6 6l12 12M6 18 18 6',go:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',ok:'M4 12l5 5L20 6',list:'M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10',star:'M10 3Q9 11 2 12q7 1 8 9 1-8 8-9-7-1-8-9M19 2v6m-3-3h6',swap:'M3 8h17l-4-4M21 16H4l4 4',scan:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',back:'M15 5l-7 7 7 7'}
 const ic=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>',esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 
-export function mobileStudio({host,dialog,context,settings,save,field,go,archive,pictures,draw,scan,busy,stop,insert,downloadBlob,originalHistorySource}){
+export function mobileStudio({host,dialog,context,settings,save,field,go,archive,pictures,draw,inspectArt,scan,busy,stop,insert,downloadBlob,originalHistorySource}){
 
     const doc=host.document,mount=doc.createElement('div'),root=mount.attachShadow({mode:'open'});
     mount.id='avs-mobile';dialog.append(mount);
@@ -91,7 +92,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
     function chrome(){
         const title=route?.title;
         $('#bar').innerHTML=(route?icon('back',pop,'返回')+'<strong class="grow">'+esc(title)+'</strong>':
-            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.2.4</small>')+
+            '<strong>'+ic('logo')+'AVS 视觉工坊</strong><small class="grow">R3.3.0</small>')+
             (route?.name==='settings'?icon('list',directory,'设置分类'):route?.name==='tasks'?'':icon('list',()=>advanced('tasks'),'任务清单'))+
             icon('x',()=>dialog.close(),'关闭工坊');
         const active=route?({settings:3,gallery:1,styles:page===3?3:0}[route.name]??0):page;
@@ -194,9 +195,20 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         };
         $('#floor').oninput=update;update();
     }
+    const engines=[
+        ['classic','经典','沿用 R3.2.4 提示词和采样参数'],
+        ['author','原作者增强','R1.10.5 选段、构图与人物互动，保留工作流参数'],
+    ];
+    function engineMenu(){
+        show('绘图模式',engines.map(([id,title,desc])=>row(title,desc,()=>{
+            if(busy())throw Error('请等待当前任务结束。');
+            settings().avsMode=id;save();workflow();
+        },'',(settings().avsMode||'author')===id?'✓':'')).join('')+
+            '<p>对新建 ComfyUI 任务生效。重绘沿用原图模式。两种模式都保留工作流的采样和 LoRA 设置。</p>',workflow);
+    }
     function workflow(){
         const list=settings().comfyProfiles||[];
-        show('ComfyUI 工作流',list.map(p=>row(p.name,p.id===settings().activeComfyProfile?'当前使用':'',async()=>{
+        show('ComfyUI 工作流',row('绘图模式',engines.find(x=>x[0]===(settings().avsMode||'author'))?.[1],engineMenu)+list.map(p=>row(p.name,p.id===settings().activeComfyProfile?'当前使用':'',async()=>{
             if(busy())throw Error('当前任务完成后再切换。');
             const el=field('comfyProfileChoice');el.value=p.id;await el.onchange();close();render();
         })).join('')+row('导入与管理工作流','保留原始 ComfyUI JSON',()=>advanced('settings','comfyProfileChoice'),'设置'));
@@ -290,12 +302,22 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         let x;$('.hero').ontouchstart=e=>x=e.touches[0].clientX;
         $('.hero').ontouchend=guard(e=>{const d=e.changedTouches[0].clientX-x;if(Math.abs(d)>44)return swap(version+(d<0?1:-1));});
     }
+    function inspection(image){
+        show('检查成图','<p>将缩小后的图片及相关绘图资料发送给已配置的视觉模型，可能产生 API 费用。需要支持看图的模型。</p>'+
+            primary('发送并检查一次',async()=>{
+                show('正在检查',link('取消检查',stop));
+                try{
+                    const report=await inspectArt(image);
+                    if(sheet.open&&selected===image)show('成图检查','<p>'+esc(report.summary)+'</p>'+report.issues.map(i=>'<h3>'+esc(i.description)+'</h3><p>'+esc(i.suggestion)+'</p>').join(''),()=>preview(image));
+                }catch(e){if(sheet.open&&selected===image)show('检查未完成','<p>'+esc(e.message)+'</p>',()=>preview(image));}
+            }),()=>preview(image));
+    }
     function requestInfo(row){
         const p=row.scenePacket;
         const code=(t,v)=>`<h3>${t}</h3><pre>${esc(typeof v==='string'?v:JSON.stringify(v,null,2))}</pre>`;
         show('请求与差异',(p?code('画面要求 · 首版 → 本版',((p.first?.scene??(p.first?'':packetBrief(p).scene))||'未填')+' → '+(packetBrief(p).scene||'未填'))+
             code('Token 用量',p.usage||'服务未返回')+code('视觉模型请求',p.body)+code('原始返回',p.raw):'<p>这张图没有保存视觉请求。</p>')+
-            code('最终绘图词',{正向:row.plan?.base,负向:row.plan?.negative,种子:row.seed}),()=>preview(row));
+            link('检查成图 · 手动发送',()=>inspection(row))+code('绘图模式',engines.find(x=>x[0]===(row.avsMode||'classic'))?.[1])+code('最终绘图词',{正向:row.plan?.base,负向:row.plan?.negative,种子:row.seed}),()=>preview(row));
     }
 
     function autoDraw(){
@@ -317,12 +339,12 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
                 en.checked=!en.checked;settings().preferences={...settings().preferences,useArchive:en.checked};save();close();render();
             })],
             ['种子 随机 重画 重绘',()=>sw('重绘保持原种子','默认随机，每次可以单独调整',config.seed,()=>toggle('seed',!config.seed))],
-            ['工作流 MOSS Anima',()=>row('工作流',settings().comfyWorkflow?.name||'导入或切换',workflow)],
+            ['工作流 绘图模式 原作者增强 经典 MOSS Anima',()=>row('工作流',settings().comfyWorkflow?.name||'导入或切换',workflow)],
             ['风格 画风 画师串',()=>row('画风与参考图','管理画师串、风格和方案',()=>advanced('styles'))],
             ['上下文 楼层',()=>row('上下文楼层数',field('contextCount').value+' 楼',()=>advanced('settings','contextCount'))],
             ['世界书 角色档案 录入 CORE 维护',()=>sw('AI 自动维护','仅当前聊天 · 使用视觉模型 API',archive.enabled(),()=>{
                 const change=()=>{archive.toggle();close();render();};
-                if(archive.enabled())change();else show('开启本聊天自动维护？','<p>之后的新回复会按所选模式发送剧情和相关人物设定，包括世界书里停用的人物档案。会产生 API 费用，在本机保存结果。重启后仍有效。</p>'+primary('同意并开启',change));
+                if(archive.enabled())change();else show('开启本聊天自动维护？','<p>使用视觉模型 API。之后的新回复会按所选模式发送剧情和相关人物设定，包括世界书里停用的人物档案。会产生 API 费用，在本机保存结果。重启后仍有效。</p>'+primary('同意并开启',change));
             })],
             ['模式 智能 每次 批量',()=>row('维护模式',({smart:'智能维护',all:'每次回复',batch:'按楼层批量'})[config.mode||'smart'],()=>choose('维护模式',[['智能维护 · 首次出现及外貌变化','smart'],['每次回复 · 处理匹配角色','all'],['按楼层批量','batch']],v=>toggle('mode',v)))],
             ['批量间隔',()=>row('批量间隔',(config.interval||5)+' 次回复',()=>choose('批量间隔',[3,5,10,20].map(v=>[v+' 次回复',v]),v=>toggle('interval',v)))],
@@ -368,14 +390,27 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
             row('AI 扫楼补档',archive.busy?'处理中 · 点击查看':'快速补档或重建历史',()=>scanDialog(state),'scan')+
             row('原档案与本地扫楼','查阅旧角色、衣装和手动补充',()=>field('profilesOpen').click(),'book');
     }
+    function details72(state,p){
+        ensure(state);
+        const values=dossier(p);
+        const labels=['基本资料','五官与妆发','体貌','衣装','饰品','最近画面'];
+        show(p.name+' · 视觉档案','<p>只记录有依据的项目，空项保留。锁定的基础外貌优先于 AI 记录。</p>'+
+            Object.values(dossierGroups).map((fields,i)=>'<details><summary>'+labels[i]+' · '+fields.filter(k=>values[k]).length+'/'+fields.length+'</summary>'+
+                fields.map(k=>'<h3>'+k+'</h3><p>'+esc(values[k]||'待补充')+'</p>').join('')+'</details>').join('')+
+            row('AI 深化本角色','选择楼层范围后发送给扫楼 API',()=>{
+                scanInfo={names:[p.name],from:0,to:state.chat.length-1,deepen:true};
+                scanDialog(state);
+            }),()=>person(state,p));
+    }
     function person(state,p){
         ensure(state);
         if(globalPage)return show(p.name,`<pre>${esc(p.base||p.guess||'未补全')}</pre><h3>衣装库</h3><p>${esc(p.outfits.join('、')||'暂无')}</p>`+link('迁移至当前聊天',()=>transfer(state)));
         const back=()=>person(state,p);
         show(p.name+(p.user?' · User':''),`<small>${esc(p.aliases.join('、')||'已登记')} · ${p.history.length} 条本地快照</small>`+
             box('base','基础外貌',p.base)+check('lock','锁定基础外貌',p.locked)+box('guess','AI 推断 · 明确剧情优先',p.guess,500)+box('outfit','当前衣装',p.current,500)+
+            row('72 项视觉档案',Object.keys(dossier(p)).length+' 项已记录 · 查看或 AI 深化',()=>details72(state,p))+
             row('查看世界书依据','只读，不改变世界书',()=>show('原始设定',`<pre>${esc(extract(p)||'暂无明确外貌描述')}</pre>`,back))+
-            row('衣装库',p.outfits.length+' 套',()=>show('衣装库',p.outfits.map(t=>row(t,'设为当前造型',async()=>{ensure(state);p.current=t;await archive.persist(state);back();})).join('')||'<p>暂无衣装</p>',back))+
+            row('衣装库',p.outfits.length+' 套',()=>show('衣装库',p.outfits.map(t=>row(t,'设为当前造型 · 沿用已记录妆发与配饰',async()=>{ensure(state);p.current=t;p.manualAt=state.chat.length-1;await archive.persist(state);back();})).join('')||'<p>暂无衣装</p>',back))+
             row('历史快照','本聊天与迁入记录分开显示',()=>show('历史快照',`<pre>${esc([...p.history].reverse().map(x=>'第 '+x.floor+' 楼 · '+x.appearance+' '+x.outfit).join('\n')||'暂无')}</pre><h3>迁入历史 · 仅供查阅</h3><pre>${esc(p.past.map(x=>x.floor+' · '+x.appearance+' '+x.outfit).join('\n')||'暂无')}</pre>`,back))+
             primary('保存档案',async()=>{
                 ensure(state);if(archive.busy)throw Error('请先暂停档案任务。');
@@ -394,7 +429,7 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         };
         show('迁移档案','<p>按姓名匹配，保留目标已有字段。迁入的历史不会套用到新楼层。</p>'+
             check('part-base','基础外貌及锁定状态',true)+check('part-outfits','衣装库',true)+check('part-current','最新造型',true)+check('part-history','历史快照 · 仅供查阅',false)+
-            pair(button('导出 JSON',()=>{ensure(state);downloadBlob(new Blob([JSON.stringify(exportPeople(state,parts()),null,2)],{type:'application/json'}),'AVS-3.2.json');}),button('导入 JSON',()=>$('#file').click()))+
+            pair(button('导出 JSON',()=>{ensure(state);downloadBlob(new Blob([JSON.stringify(exportPeople(state,parts()),null,2)],{type:'application/json'}),'AVS-3.3.json');}),button('导入 JSON',()=>$('#file').click()))+
             '<input type="file" accept=".json,application/json" hidden id="file">'+
             row('共享到全局档案库','保存当前基础外貌和衣装库',async()=>{ensure(state);await archive.persist(state,true);close();render();toast('已共享');},'book')+
             row('从全局档案库继承','补充当前聊天中缺少的基础资料',()=>apply({format:'AVS-3.2',people:state.shared}),'swap'));
@@ -411,13 +446,13 @@ export function mobileStudio({host,dialog,context,settings,save,field,go,archive
         let label;
         try{const r=scan();label=(r.separate?'独立':'共用视觉模型')+' · '+new URL(r.url).host+' · '+r.model;}catch{label='请先配置连接';}
         show('AI 扫楼补档',row('扫楼 API',label,()=>settingPage('扫楼 API'),'设置')+
-            `<label class="field">模式<select id="depth"><option value="quick">快速补档 · 首次和近期特征</option><option value="full" ${info.full?'selected':''}>完整历史 · 按楼层分析变更</option></select></label>
+            `<label class="field">模式<select id="depth"><option value="quick">快速补档 · 首次和近期特征</option><option value="full" ${info.full?'selected':''}>完整历史 · 按楼层分析变更</option><option value="deepen" ${info.deepen?'selected':''}>深化 · 重新检查 72 项</option></select></label>
             <div class="pair"><label class="field">从第几楼<input type="number" id="from" value="${info.from}"></label><label class="field">到第几楼<input type="number" id="to" value="${info.to}"></label></div>`+
             `<div class="line"><h3>选择角色</h3>${link('全选 / 清空',()=>{const els=[...root.querySelectorAll('#names input')],v=!els.every(x=>x.checked);els.forEach(x=>x.checked=v);})}</div>`+
             `<div id="names">${state.people.map((p,i)=>check('p'+i,esc(p.name),info.names.includes(p.name))).join('')}</div><p>将向上述服务发送匹配的剧情片段与角色外貌设定（含停用的人物条目），可能分批计费。已完成的批次会自动复用。</p>`+
             primary(scanInfo?'继续扫楼':'确认并开始扫楼',async()=>{
                 ensure(state);
-                scanInfo={from:$('#from').valueAsNumber,to:$('#to').valueAsNumber,full:$('#depth').value==='full',names:state.people.filter((p,i)=>$('#p'+i).checked).map(p=>p.name)};
+                scanInfo={from:$('#from').valueAsNumber,to:$('#to').valueAsNumber,full:$('#depth').value==='full',deepen:$('#depth').value==='deepen',names:state.people.filter((p,i)=>$('#p'+i).checked).map(p=>p.name)};
                 show('AI 扫楼','<p id="scanLog">准备中…</p>'+primary('暂停',()=>archive.stop()));
                 try{await archive.analyze(scanInfo);scanInfo=null;if($('#scanLog'))close();render();toast(archive.log);}
                 catch(e){if($('#scanLog'))close();render();toast(e.name==='AbortError'?'已暂停，重新打开可继续':e.message);}

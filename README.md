@@ -1,17 +1,19 @@
-# AVS 视觉工坊 · Android R3.2.4
+# AVS 视觉工坊 · Android R3.3.0
 
 基于 [AVS Project 的 AVS Visual Workshop NG.21](https://github.com/Czwiewie/AVS-Visual-Workshop/tree/d491b04dd61d144421cff19cd4f711ab29412900) 的非官方修改版。原项目署名及 T5 词表许可保留在扩展中。
 
-[图文使用教程](docs/R3.2/README.md) · [R3.2 安卓测试分支](https://github.com/0metosa/AVS-Workshop-R3/tree/codex/r32-android)
+[R3.3 新功能与使用说明](docs/R3.3/README.md) · [R3.2 图文使用教程](docs/R3.2/README.md) · [R3.3 安卓测试分支](https://github.com/0metosa/AVS-Workshop-R3/tree/codex/r33-android)
 
 ## 安装或升级
 
 1. 等队列结束，备份酒馆数据、聊天、档案、本机补充及重要原图。R3.2 延用 R3.1.7 的图库数据库 v7，从更早的 v6 升级后旧客户端无法直接读取。
-2. 在酒馆扩展管理里将已有安装切换至 `codex/r32-android` 并更新。首次安装用仓库地址 `https://github.com/0metosa/AVS-Workshop-R3` 和上述分支。避免同时安装两个版本。
+2. 在酒馆扩展管理里将已有安装切换至 `codex/r33-android` 并更新。首次安装用仓库地址 `https://github.com/0metosa/AVS-Workshop-R3` 和上述分支。避免同时安装两个版本。
 3. 停用旧 AVS CORE、UI、04、旧档案脚本、重复工坊与旧 AVS 专用规则书。保留角色卡绑定的世界书、其他变量脚本以及旧档案数据。重启酒馆，点击输入框旁的魔法棒 → AVS 视觉工坊。
 4. 在设置中配置视觉模型与 ComfyUI，选用自己的 MOSS 或 Anima 工作流。升级不会替换工作流文件。
 
 ## 版本说明
+
+- R3.3.0 默认使用 [原作者 R1.10.5](https://github.com/Czwiewie/AVS-Visual-Workshop/tree/0dc5297471b5726f6e9323ee32a1fcfa7523c514) 的 ComfyUI 画面规划及提示词处理。采用 V4.3.2 的 72 项字段和规则，继续使用本机档案维护器。
 
 - R3.2.4 在 TauriTavern 中使用内置网络接口连接 OpenCode Go，涵盖模型列表和文本请求。首次连接时请核对授权弹窗中的 https://opencode.ai。
 - R3.2.3 点击「确认插入」后，窗口顶部显示当前步骤、耗时和保存状态。选择「关闭窗口，后台继续」后，可在工坊顶部查看进度。

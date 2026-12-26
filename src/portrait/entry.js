@@ -1,6 +1,6 @@
 import {archiveScope} from '../identity.js';
 import {fandomCardKey} from '../fandom.js';
-import {posterCharacters} from '../poster.js';
+import {posterCharacters} from '../poster.js?v=330';
 
 // A dossier can disappear, be blocked, or refer to a different swipe while
 // the local project loads. fullInspector(id) can return someone else in that case.

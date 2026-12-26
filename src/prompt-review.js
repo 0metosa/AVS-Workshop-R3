@@ -7,6 +7,7 @@ import {registerNaiArtistRequest} from './nai-artist-policy.js';
 import {comfySlots,isComfySlotBound} from './comfyui.js';
 
 // Adapters edit the final wire fields; no model runs after user approval.
+import {showFrameCheck,checkFinalPrompt} from './author330.js';
 export function requestPromptFields(request) {
     const body=request.body,fields=[];
     const field=(key,label,value,write,required=false)=>fields.push({key,label,value:String(value??''),write,required});
@@ -70,6 +71,7 @@ export function applyReviewedPrompts(request,values,connection,style,prior){
     for(const f of fields){if(!Object.hasOwn(values,f.key))continue;const value=String(values[f.key]);if(f.required&&!value.trim())throw Error(f.label+'不能为空。');if(value.length>250000)throw Error(f.label+'过长，请整理后确认。');}
     for(const f of fields)if(Object.hasOwn(values,f.key))f.write(String(values[f.key]));
     if(request.comfy){for(const kind of ['positive','negative'])request.comfy[kind]=[...new Set(comfySlots(request.comfy.workflow.graph).filter(s=>isComfySlotBound(s,request.comfy.workflow[kind],kind)).map(s=>request.body.prompt[s.node].inputs[s.key]))].join('\n');request.prompt=request.comfy.positive;}
+    if(request.comfy&&connection?.avsMode==='author')checkFinalPrompt(connection,request,values);
     // Explicit user edits create a new, native-caption-consistent receipt.
     registerNaiArtistRequest(connection,request,style?.artist??connection.artistString);
     const sent=Object.fromEntries(requestPromptFields(request).map(f=>[f.key,f.value]));
@@ -84,7 +86,11 @@ export function applyReviewedPrompts(request,values,connection,style,prior){
 export function requestPromptSummary(request){return requestPromptFields(request).map(f=>f.label+'\n'+f.value).join('\n\n');}
 export function requestParameterSummary(request){
     const body=request.body,p=body?.parameters;if(p&&typeof body.input==='string')return '画幅 '+p.width+'×'+p.height+' · '+p.steps+' 步 · '+p.sampler+' · 引导 '+p.scale+' · 种子 '+p.seed;
-    if(request.comfy)return '工作流：'+request.model+' · 种子 '+(request.comfy.seed??'由工作流决定');
+    if(request.comfy){
+        const k=Object.values(body.prompt).find(n=>n.class_type==='KSampler')?.inputs;
+        return '工作流 · '+request.model+' · 种子 '+(request.comfy.seed??'由工作流决定')+
+            (k&&Number.isFinite(k.steps)&&Number.isFinite(k.cfg)?' · '+k.steps+' 步 · CFG '+k.cfg:'');
+    }
     const size=typeof body?.get==='function'?body.get('size'):body?.size??body?.aspect_ratio;
     return size?'画幅：'+size:'画幅：按当前模型配置';
 }
@@ -213,6 +219,7 @@ export function createPromptReview(host,lastTap=()=>undefined){
             }
             const fields=requestPromptFields(entry.request),inputs={},draftKey=JSON.stringify([scope,entry.reviewKey,entry.note,entry.label,entry.request.model,layoutReceipt(entry.request.naiLayout),entry.request.naiLooks?.map(p=>[p?.id,p?.floor,p?.swipe,p?.wardrobe]),fields.map(f=>[f.key,f.value])]);
             for(const f of fields){const label=document.createElement('label'),input=document.createElement('textarea');label.textContent=f.label;input.rows=f.required?8:3;input.readOnly=!!entry.trial;input.value=entry.trial?f.value:drafts.get(draftKey)?.[f.key]??f.value;input.dataset.reviewField=f.key;input.setAttribute('aria-label',(entry.label||'第 '+(index+1)+' 张')+' '+f.label);label.append(input);card.append(label);inputs[f.key]=input;}
+            showFrameCheck(card,entry,fields,inputs);
             const weights=showNaiWeights(card,entry,inputs);
             if(entry.trial){
                 content.append(card);

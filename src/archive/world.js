@@ -1,9 +1,10 @@
+import {dossier,permanent,wardrobe,sanitize,visualDetails} from './dossier.js';
 import {archiveScope,matchingCharacters} from '../identity.js';
 import {replyReader} from '../reply-reading.js';
 import {replyRevision} from '../moment.js';
 import {createAutomaticDrawing} from '../automatic-drawing.js';
-import {scanRoute} from './scan-api.js?v=324';
-import {runBatches} from './scan-job.js?v=324';
+import {scanRoute} from './scan-api.js?v=330';
+import {runBatches} from './scan-job.js?v=330';
 export {worldIndex,archiveService,exportPeople,mergePeople,extract};
 
 const clean=(s,n=1200)=>typeof s==='string'?s.trim().slice(0,n):'';
@@ -64,9 +65,9 @@ async function indexFor(ctx,host){
 }
 function exportPeople(state,parts){
     return {format:'AVS-3.2',world:state.world,people:state.people.map(p=>({
-        name:p.name,user:p.user,...(parts.base?{base:p.base,locked:p.locked,guess:p.guess}:{}),
-        ...(parts.outfits?{outfits:p.outfits}:{}),...(parts.current?{current:p.current}:{}),
-        ...(parts.history?{history:[...p.history,...p.past].map(({floor,outfit,appearance})=>({floor,outfit,appearance}))}:{})
+        name:p.name,user:p.user,...(parts.base?{base:p.base,locked:p.locked,guess:p.guess,inherited:permanent(dossier(p))}:{}),
+        ...(parts.outfits?{outfits:p.outfits,sets:p.sets}:{}),...(parts.current?{current:p.current}:{}),
+        ...(parts.history?{history:[...p.history,...p.past].map(({floor,outfit,appearance,fields})=>({floor,outfit,appearance,fields}))}:{})
     }))};
 }
 
@@ -97,12 +98,14 @@ function mergePeople(state,data,parts){
         if(!p)continue;
         if(parts.base&&!p.base&&!p.locked&&(clean(d.base)||clean(d.guess))){p.base=clean(d.base);p.locked=d.locked===true;p.guess=clean(d.guess);}
         if(parts.outfits&&Array.isArray(d.outfits))p.outfits=[...new Set([...p.outfits,...d.outfits.map(x=>clean(x,500)).filter(Boolean)])];
-        if(parts.current&&!p.current)p.current=clean(d.current,500);
+        if(parts.base&&!p.locked)p.inherited={...permanent(d.inherited),...p.inherited};
+        if(parts.outfits)p.sets={...Object.fromEntries(p.outfits.filter(k=>d.sets?.[k]).map(k=>[k,wardrobe(d.sets[k])])),...p.sets};
+        if(parts.current&&!p.current&&clean(d.current,500)){p.current=clean(d.current,500);p.manualAt=(state.chat?.length??1)-1;}
         if(parts.history&&Array.isArray(d.history)){
             const seen=new Set(p.past.map(x=>JSON.stringify(x)));
             for(const h of d.history){
                 if(!Number.isSafeInteger(h?.floor))continue;
-                const item={floor:h.floor,outfit:clean(h.outfit,500),appearance:clean(h.appearance)};
+                const item={fields:sanitize(h.fields),floor:h.floor,outfit:clean(h.outfit,500),appearance:clean(h.appearance)};
                 if(!seen.has(JSON.stringify(item))){p.past.push(item);seen.add(JSON.stringify(item));}
             }
         }
@@ -135,6 +138,7 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
                 const base=opt().inherit!==false&&shared?.find(x=>x.name===info.name);
                 const p={base:'',locked:false,current:'',guess:'',history:[],past:[],outfits:[],...base,...prior,...info};
                 if(base&&!p.base&&!p.locked){p.base=base.base;p.locked=base.locked;p.guess=base.guess;}
+                if(base)p.sets={...base.sets,...p.sets};
                 if(base)p.outfits=[...new Set([...p.outfits,...base.outfits])];
                 p.history=p.history.filter(h=>chat[h.floor]&&replyRevision(chat[h.floor])===h.revision);
                 if(prior?.history.length&&p.history.length!==prior.history.length)p.current=p.history.at(-1)?.outfit||'';
@@ -156,7 +160,10 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
             await access(state.local,{people,batch:state.batch});
             if(publish&&active(state)){
                 const map=new Map(((await access(state.global))||state.shared).map(p=>[p.name,p]));
-                for(const {name,base,locked,guess,outfits} of people)if(base||outfits.length)map.set(name,{name,base,locked,guess,outfits});
+                for(const p of people)if(p.base||p.outfits.length){
+                    const {name,base,locked,guess,outfits,sets}=p;
+                    map.set(name,{name,base,locked,guess,outfits,sets,inherited:permanent(dossier(p))});
+                }
                 state.shared=[...map.values()];
                 await access(state.global,state.shared);
             }
@@ -170,8 +177,10 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
         for(const p of state.people){
             if(!ids.includes(p.name))continue;
             const h=p.history.findLast(x=>x.floor<source.index+Number(!source.passage)&&ctx.chat[x.floor]&&replyRevision(ctx.chat[x.floor])===x.revision);
-            const outfit=p.manualAt!=null&&source.index>=p.manualAt&&(!h||h.floor<=p.manualAt)?p.current:h?.outfit||(!p.history.length?p.current:'');
-            const description=[p.base||extract(p),!p.locked&&h?.appearance!==p.base&&h?.appearance,!p.locked&&p.guess&&'推断参考 '+p.guess,outfit].filter(Boolean).join('；');
+            const through=source.index-Number(!!source.passage);
+            const lastWear=p.history.findLast(x=>x.floor<=through&&x.outfit&&ctx.chat[x.floor]&&replyRevision(ctx.chat[x.floor])===x.revision);
+            const outfit=p.manualAt!=null&&through>=p.manualAt&&(!lastWear||lastWear.floor<=p.manualAt)?p.current:lastWear?.outfit||(!p.history.length&&p.manualAt==null?p.current:'');
+            const description=[p.base||extract(p),visualDetails({...p,history:p.history.filter(x=>x.floor<=through&&ctx.chat[x.floor]&&replyRevision(ctx.chat[x.floor])===x.revision)},through),!p.locked&&h?.appearance!==p.base&&h?.appearance,!p.locked&&p.guess&&'推断参考 '+p.guess,outfit].filter(Boolean).join('；');
             if(!description)continue;
             let person=looks.find(x=>x.name===p.name);
             if(!person){person={id:'world:'+p.name,name:p.name,aliases:p.aliases,items:[],facts:{},literature:{}};looks.push(person);}
@@ -179,7 +188,7 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
         }
         return looks;
     }
-    async function analyze({names,from,to,full=false,automatic=false,signal:external}){
+    async function analyze({names,from,to,full=false,deepen=false,automatic=false,signal:external}){
         if(controller)throw Error('档案任务正在进行。');
         const state=await load();
         if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<from||to>=state.chat.length)throw Error('请检查扫楼范围。');
@@ -202,7 +211,7 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
                 const hits=matchingCharacters(candidates,text,msg.is_user?context().name1:msg.name);
                 for(const p of list){
                     if(!hits.includes(p.name)&&!(p.user&&msg.is_user))continue;
-                    if(smart&&p.history.length&&!visuals.test(text))continue;
+                    if(smart&&p.history.some(r=>r.fields&&Object.keys(r.fields).length)&&!visuals.test(text))continue;
                     if(!full&&!automatic&&!visuals.test(text)&&byName.get(p.name).length)continue;
                     const snippets=text.split(/(?<=[。！？\n])/u).filter(t=>[p.name,...p.aliases].some(n=>t.includes(n))||visuals.test(t));
                     const part=(snippets.join('')||text).slice(0,full?4000:1600);
@@ -225,6 +234,8 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
                 const prefix='world-scan:'+state.key+':'+p.name+':';
                 const options={name:p.name,batches,route,valid,signal,
                     description:extract(p),hint:p.locked?p.base:'',full,
+                    profile:{deepen,ready:p.history.some(r=>r.floor<rows[0].floor&&Object.keys(r.fields||{}).length),
+                        known:permanent(dossier(p,rows[0].floor-1))},
                     load:id=>access(prefix+id),store:(id,v)=>access(prefix+id,v),
                     notify:t=>status(p.name+' · '+t),limit:settings().visionRetryLimit??5};
                 const records=await runBatches(options);
@@ -239,11 +250,14 @@ function archiveService({host,context,access,vision,scan,settings,save,changed})
                         if(r.guess)p.guess=r.guess;else if(r.appearance)p.guess='';
                     }
                     if(r.outfit&&!p.outfits.includes(r.outfit))p.outfits.push(r.outfit);
-                    const snap={...r,revision:stamps.get(r.floor)};
+                    const previous=p.history.find(x=>x.floor===r.floor&&x.revision===stamps.get(r.floor));
+                    const fields={...(r.outfit&&previous?.outfit!==r.outfit?permanent(previous?.fields):previous?.fields),...r.fields};
+                    if(r.outfit&&Object.keys(wardrobe(fields)).length)p.sets={...p.sets,[r.outfit]:wardrobe(fields)};
+                    const snap={...r,appearance:r.appearance||previous?.appearance||'',outfit:r.outfit||previous?.outfit||'',fields,revision:stamps.get(r.floor)};
                     p.history=p.history.filter(x=>x.floor!==r.floor);p.history.push(snap);total++;
                 }
                 p.history.sort((a,b)=>a.floor-b.floor);
-                if(p.manualAt==null||p.history.at(-1)?.floor>p.manualAt)p.current=p.history.findLast(h=>h.outfit)?.outfit||p.current;
+                if(p.manualAt==null||p.history.findLast(h=>h.outfit)?.floor>p.manualAt)p.current=p.history.findLast(h=>h.outfit)?.outfit||p.current;
                 await persist(state,opt().inherit!==false);
             }
             status(total?'已更新 '+total+' 条记录':'未发现需要更新的资料');

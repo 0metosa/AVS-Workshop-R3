@@ -329,7 +329,7 @@ export function workshopPanel(samplers) {
 
       <section data-page="poster" hidden><div class="studio-page-head avs-section-title"><h3>角色海报</h3><p class="studio-note">使用当前聊天的角色档案</p></div><div class="studio-group studio-stack avs-create-form">
         <label>档案角色<select data-field="posterPerson" data-lock>
-          <option value="">请选择女性角色</option>
+          <option value="">请选择角色</option>
         </select></label>
         <p class="studio-note" data-field="posterStatus" role="status"></p>
         <label>海报画面（必填）<textarea rows="2" data-field="posterBrief" maxlength="${POSTER_BRIEF_LIMIT}"

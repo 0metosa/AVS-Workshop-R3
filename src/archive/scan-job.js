@@ -1,4 +1,5 @@
-import {scanReply} from './scan-api.js?v=324';
+import {scanReply} from './scan-api.js?v=330';
+import {groups,rulesFor,permanent} from './dossier.js';
 
 // Prepare a bounded request only from explicitly matched sentences.
 export function scanBatches(rows,start,end,id){
@@ -14,7 +15,7 @@ export function scanBatches(rows,start,end,id){
     return batches;
 }
 
-export async function runBatches({name,batches,route,load,store,signal,valid,notify,limit,description,hint,full,repair}){
+export async function runBatches({name,batches,route,load,store,signal,valid,notify,limit,description,hint,full,repair,profile}){
     const records=[];
     const guard=()=>{
         signal.throwIfAborted();
@@ -22,17 +23,21 @@ export async function runBatches({name,batches,route,load,store,signal,valid,not
     };
     for(const [index,rows] of batches.entries()){
         guard();
-        const data=JSON.stringify([name,route.url,route.model,rows,description,hint,full,repair]);
+        const initial=profile&&(profile.deepen||!profile.ready)&&index===0;
+        const extra=profile?{schema:'AVS72-432',initial,known:profile.known,...(initial?{groups}:{otherFields:[...groups.overview,...groups.body,...groups.beauty]}),rules:await rulesFor(rows,initial,description)}:{};
+        const input={name,rows,...(profile?.deepen?{deepen:true}:{}),description:!profile||initial?description:undefined,hint,full,repair,...extra};
+        const data=JSON.stringify([route.url,route.model,input]);
         const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
         const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
         let result=await load(id);
         guard();
         notify('AI 扫楼 '+(index+1)+' / '+batches.length+(result?' · 使用本地结果':''));
         if(!result){
-            result=await scanReply(route,{name,rows,description,hint,full,repair},{signal,valid,notify,limit});
+            result=await scanReply(route,input,{signal,valid,notify,limit});
             guard();
             await store(id,result);
         }
+        if(profile)for(const r of result)Object.assign(profile.known,permanent(r.fields));
         records.push(...result);
     }
     guard();
