@@ -9,7 +9,7 @@ import {posterOrigin,posterRoster,verifyPosterSelection} from './portrait/entry.
 import {createGroupView} from './illustration/group-view.js';
 import {makeBorrowedStyle} from './illustration/borrow-style.js';
 import {installAvsTheme} from './ui-theme.js';
-import {createPromptReview,requestPromptSummary,applyReviewedPrompts,revisionInputs} from './prompt-review.js?v=330';
+import {createPromptReview,requestPromptSummary,applyReviewedPrompts,revisionInputs} from './prompt-review.js?v=331';
 import {normalizeNaiAdjustment,resolveNaiParameters} from './nai-auto-parameters.js';
 import {boundStyleParameters} from './style-profiles.js';
 import {NAI_ADVANCED_DEFAULTS,normalizeNaiAdvanced} from './nai-advanced.js';
@@ -39,7 +39,8 @@ import {NATIVE_IMAGE_PROVIDERS, nativeImageOptions} from './image-providers.js';
 import {scanSettings} from './archive/scan-api.js?v=330';
 import {localWardrobe,withLocalPeople} from './archive/portraits.js';
 import {archiveService} from './archive/world.js?v=330';
-import {mobileStudio} from './mobile.js?v=330';
+import {applyMossFrame} from './moss-frame.js';
+import {mobileStudio} from './mobile.js?v=331';
 import {packetBrief} from './replay.js';
 import {createProfiles,store as profileStore} from './profiles.js?v=324';
 import {thumbnailView} from './thumbnail-view.js?v=317';
@@ -97,7 +98,7 @@ import {makeIllustrationStorage} from './illustration-store.js';
 import {archiveTransport} from './avs-text.js?v=324';
 export function installStudio(host, owner, kind, css, warm=true) {
     const {document, Option, MutationObserver, Image, URL} = host;
-    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.10.5-r3.3.0';
+    const slot = '__AVS_ILLUSTRATION_STUDIO__', legacy = '__AVS_VISUAL_WORKSHOP_R2__', version = '1.10.5-r3.3.1';
     const existing = host[slot];
     if (existing) {
         const order = version.localeCompare(existing.version ?? '', 'en', {numeric:true});
@@ -3481,7 +3482,8 @@ export function installStudio(host, owner, kind, css, warm=true) {
             if(!restyle&&!replay)source = previous.passage ? withPassage(source,previous.passage) : selectedFloor();
         }
         const useDraft = !replay&&(edited || !!previous || source.index === null);
-        const connection = restyle ? restyle.connection : previous && !recipeComparison ? redrawConnection(previous) : readConnections({vision:!useDraft, image:true});
+        const connection = {...(restyle ? restyle.connection : previous && !recipeComparison ? redrawConnection(previous) : readConnections({vision:!useDraft, image:true})),
+            mossFrame:previous && !replay && !recipeComparison ? 'original' : settings().mossFrame||'auto'};
         const selectedStyle=restyle ? restyle.style : previous && !recipeComparison ? previous.requestStyle :
             useDraft && !recipeComparison ? chosenArtStyle('illustration',connection) :
             recipeComparison ? selectedDrawingStyle() : selectedDrawingStyle('illustration',connection);
@@ -3715,6 +3717,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
     async function prepareImageRequest(connection,plan,style,draw,references,reference,signal) {
         requireCreationArtist(connection,style);
         let request=makeImageRequest(connection,plan,style,draw,references,reference);
+        applyMossFrame(request,connection.mossFrame,plan.characters?.length);
         if(request.naiParameterDecision && typeof syncNaiAdjustmentUI==='function') {lastNaiParameterDecision=request.naiParameterDecision;syncNaiAdjustmentUI();}
         if (style?.artist) return request;
         connection.naiPreciseReferenceActive=!!(request.body?.parameters?.director_reference_images?.length || request.body?.parameters?.director_reference_images_cached?.length);
@@ -3759,6 +3762,7 @@ export function installStudio(host, owner, kind, css, warm=true) {
         const connection=readConnections({vision:checked('useVisionPreset')});
         const style=selectedDrawingStyle(automatic?'':kind,connection), raw={...connection};delete raw.onRequest;
         requireCreationArtist(connection,style);
+        if(kind==='illustration')raw.mossFrame=settings().mossFrame||'auto';
         if(!style?.borrowedFrom)raw.referenceSettings=referenceSnapshot(style,connection);
         const snapshot={kind,scope,card,source:structuredClone(source),connection:structuredClone(raw),style:structuredClone(style),draw:readDraw(),
             brief:briefRetry && sameFloor(source,briefRetry.source)?structuredClone(briefRetry.values):readDrawBrief(settings().workBrief),
